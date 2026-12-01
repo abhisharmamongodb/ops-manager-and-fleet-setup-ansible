@@ -14,4 +14,5 @@ automation_agent_config_backup: /var/lib/mongodb-mms-automation/mms-cluster-conf
 automation_agent_service_name: mongodb-mms-automation-agent.service
 automation_agent_service_user: mongod
 automation_agent_service_group: mongod
+automation_agent_data_path: /data
 artifact_download_timeout: 300

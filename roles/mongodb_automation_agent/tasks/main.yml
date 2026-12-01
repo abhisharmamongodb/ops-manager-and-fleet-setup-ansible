@@ -97,6 +97,14 @@
     name: "{{ automation_agent_staging_path }}"
     state: present
 
+- name: Create the Automation Agent MongoDB data root
+  ansible.builtin.file:
+    path: "{{ automation_agent_data_path }}"
+    state: directory
+    owner: "{{ automation_agent_service_user }}"
+    group: "{{ automation_agent_service_group }}"
+    mode: '0755'
+
 - name: Create Automation Agent log and backup directories
   ansible.builtin.file:
     path: "{{ item }}"
