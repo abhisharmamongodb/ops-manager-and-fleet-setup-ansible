@@ -1,0 +1,21 @@
+---
+all:
+  vars:
+    ansible_connection: paramiko
+    ansible_user: ansible
+    ansible_password: ansible
+    ansible_paramiko_host_key_auto_add: true
+    ansible_paramiko_host_key_checking: false
+    ansible_paramiko_look_for_keys: false
+    ansible_python_interpreter: /usr/bin/python3
+    automation_agent_artifacts:
+      x86_64: {}
+      aarch64: {}
+      s390x:
+        source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm
+  children:
+    automation_agents:
+      hosts:
+        "172.20.0.[10:13]":
+          ansible_port: 22
+          agent_architecture: s390x

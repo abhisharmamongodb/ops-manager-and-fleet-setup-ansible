@@ -21,6 +21,7 @@ MongoDB AppDB and Automation Agent RPMs, credentials, certificates, and all gene
 - `scripts/install-docker-network.sh`: runs the shared installation playbook from an attached controller container.
 - `scripts/render-automation-agent-inventory.py`: expands an operator-owned IPv4 range into an SSH inventory.
 - `scripts/install-automation-agents.sh`: runs the separate Automation Agent rollout playbook.
+- `scripts/install-docker-automation-agents.sh`: runs the Agent rollout against the four-container s390x Docker range.
 - `tests/`: static, offline project contracts.
 
 ## Tool Setup
@@ -217,7 +218,7 @@ The rollout does not use a container-shell shortcut, create Ops Manager projects
 
 ### Optional s390x Docker Fixture
 
-This optional overlay emulates an s390x RHEL 9 Automation Agent host over the same Paramiko password SSH fixture contract. Start the normal amd64 fixture first so Ops Manager is available:
+This optional overlay emulates four s390x RHEL 9 Automation Agent hosts over the same Paramiko password SSH fixture contract. The services use static Docker IPs `172.20.0.10` through `172.20.0.13`; the Ops Manager container is fixed at `172.20.0.3`. Start the normal amd64 fixture first so Ops Manager is available:
 
 ```bash
 ./scripts/start-docker.sh
@@ -236,22 +237,23 @@ Docker must have s390x binfmt/QEMU emulation support before the overlay can buil
 
 ```bash
 docker compose -f containers/compose.yml -f containers/compose.s390x.yml \
-  up -d --build automation-agent-s390x
+  up -d --build \
+  automation-agent-s390x automation-agent-s390x-2 \
+  automation-agent-s390x-3 automation-agent-s390x-4
 ```
 
-Then use the separate SSH playbook wrapper. Add `--limit automation-agent-s390x` if desired:
+Use the ranged inventory and attached controller wrapper. The YAML range `172.20.0.[10:13]` expands to four hosts on SSH port 22:
 
 ```bash
-./scripts/install-automation-agents.sh \
-  inventory/docker/automation_agents.s390x.example.yml \
-  inventory/docker/automation_agent_config.s390x.yml
+./scripts/install-docker-automation-agents.sh \
+  --limit automation_agents
 ```
 
-Verify the agent service over SSH without printing the API key:
+Verify every agent service over SSH without printing the API key:
 
 ```bash
-.venv/bin/ansible automation-agent-s390x \
-  -i inventory/docker/automation_agents.s390x.example.yml \
+.venv/bin/ansible automation_agents \
+  -i inventory/docker/automation_agents.s390x.range.example.yml \
   -b -m ansible.builtin.shell \
   -a 'systemctl is-enabled mongodb-mms-automation-agent.service && systemctl is-active mongodb-mms-automation-agent.service'
 ```
@@ -267,10 +269,16 @@ These checks are offline and do not execute an RPM installation:
 .venv/bin/python -m pytest tests/test_docker_network_controller.py
 .venv/bin/ansible-inventory --graph -i inventory/docker/hosts.yml
 .venv/bin/ansible-inventory --graph -i inventory/docker/automation_agents.s390x.example.yml
+.venv/bin/ansible-inventory --graph -i inventory/docker/automation_agents.s390x.range.example.yml
 .venv/bin/ansible-inventory --graph -i inventory/real/hosts.example.yml
+python3 scripts/render-automation-agent-inventory.py \
+  inventory/real/automation_agents.example.yml \
+  inventory/real/automation_agents.generated.yml --force
+.venv/bin/ansible-inventory --graph -i inventory/real/automation_agents.generated.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/docker/hosts.yml playbooks/ping.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/docker/hosts.yml playbooks/ops_manager.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/docker/automation_agents.s390x.example.yml playbooks/automation_agents.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/docker/automation_agents.s390x.range.example.yml playbooks/automation_agents.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ping.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ops_manager.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/automation_agents.generated.yml playbooks/automation_agents.yml

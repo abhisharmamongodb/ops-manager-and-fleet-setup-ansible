@@ -17,6 +17,7 @@ services:
       - "27017:27017"
     networks:
       om_fixture:
+        ipv4_address: 172.20.0.2
 
   ops-manager:
     platform: linux/amd64
@@ -37,6 +38,7 @@ services:
       - "8443:8443"
     networks:
       om_fixture:
+        ipv4_address: 172.20.0.3
 
   controller:
     profiles: [controller]
@@ -52,3 +54,6 @@ services:
 networks:
   om_fixture:
     name: om_fixture
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24

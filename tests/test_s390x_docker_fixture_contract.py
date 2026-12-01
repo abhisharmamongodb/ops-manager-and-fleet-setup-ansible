@@ -12,14 +12,27 @@ def test_s390x_overlay_is_opt_in_and_uses_the_fixture_contract() -> None:
     assert "2224" not in compose
     for value in (
         "automation-agent-s390x:",
+        "automation-agent-s390x-2:",
+        "automation-agent-s390x-3:",
+        "automation-agent-s390x-4:",
         "platform: linux/s390x",
         "context: rhel9",
         "cgroup: host",
         "/sys/fs/cgroup:/sys/fs/cgroup:rw",
         '"2224:22"',
+        '"2225:22"',
+        '"2226:22"',
+        '"2227:22"',
         "om_fixture:",
     ):
         assert value in overlay
+
+
+def test_s390x_range_inventory_expands_four_static_ips() -> None:
+    inventory = (PROJECT_ROOT / "inventory/docker/automation_agents.s390x.range.example.yml").read_text()
+    assert '"172.20.0.[10:13]"' in inventory
+    assert "ansible_port: 22" in inventory
+    assert "agent_architecture: s390x" in inventory
 
 
 def test_s390x_inventory_uses_paramiko_and_requires_an_operator_artifact() -> None:

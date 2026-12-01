@@ -20,7 +20,7 @@ else
   config_path="$root_dir/$config_input"
 fi
 
-ansible_playbook="$root_dir/.venv/bin/ansible-playbook"
+ansible_playbook=${ANSIBLE_PLAYBOOK:-"$root_dir/.venv/bin/ansible-playbook"}
 if [[ ! -x "$ansible_playbook" ]]; then
   printf 'Ansible playbook executable is unavailable: %s\n' "$ansible_playbook" >&2
   exit 1

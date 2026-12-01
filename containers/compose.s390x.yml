@@ -16,3 +16,61 @@ services:
       - "2224:22"
     networks:
       om_fixture:
+        ipv4_address: 172.20.0.10
+
+  automation-agent-s390x-2:
+    platform: linux/s390x
+    build:
+      context: rhel9
+    hostname: automation-agent-s390x-2
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    stop_signal: SIGRTMIN+3
+    ports:
+      - "2225:22"
+    networks:
+      om_fixture:
+        ipv4_address: 172.20.0.11
+
+  automation-agent-s390x-3:
+    platform: linux/s390x
+    build:
+      context: rhel9
+    hostname: automation-agent-s390x-3
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    stop_signal: SIGRTMIN+3
+    ports:
+      - "2226:22"
+    networks:
+      om_fixture:
+        ipv4_address: 172.20.0.12
+
+  automation-agent-s390x-4:
+    platform: linux/s390x
+    build:
+      context: rhel9
+    hostname: automation-agent-s390x-4
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    stop_signal: SIGRTMIN+3
+    ports:
+      - "2227:22"
+    networks:
+      om_fixture:
+        ipv4_address: 172.20.0.13
