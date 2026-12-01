@@ -1,0 +1,18 @@
+ansible_connection: paramiko
+ansible_user: ansible
+ansible_password: ansible
+ansible_paramiko_host_key_auto_add: true
+ansible_paramiko_host_key_checking: false
+ansible_paramiko_look_for_keys: false
+ansible_python_interpreter: /usr/bin/python3
+
+appdb_host: appdb
+appdb_port: 27017
+ops_manager_host: ops-manager
+ops_manager_http_port: 8080
+ops_manager_https_port: 8443
+artifact_download_timeout: 300
+service_start_timeout: 180
+
+mongodb_enterprise_rpm_source: ""
+mongodb_enterprise_rpm_checksum: ""

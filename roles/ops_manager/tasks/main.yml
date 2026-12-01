@@ -1,0 +1,85 @@
+---
+- name: Validate the Ops Manager RPM source
+  ansible.builtin.assert:
+    that:
+      - ops_manager_rpm_source is match('^(?:/|https://)')
+    fail_msg: Provide an absolute controller path or HTTPS source.
+
+- name: Create the Ops Manager RPM staging directory
+  ansible.builtin.file:
+    path: "{{ ops_manager_rpm_staging_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Stage the controller-local Ops Manager RPM
+  ansible.builtin.copy:
+    src: "{{ ops_manager_rpm_source }}"
+    dest: "{{ ops_manager_rpm_staging_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: ops_manager_rpm_source is match('^/')
+
+- name: Download the Ops Manager RPM
+  ansible.builtin.get_url:
+    url: "{{ ops_manager_rpm_source }}"
+    dest: "{{ ops_manager_rpm_staging_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+    timeout: "{{ artifact_download_timeout }}"
+  when: ops_manager_rpm_source is match('^https://')
+
+- name: Wait for AppDB TCP reachability
+  ansible.builtin.wait_for:
+    host: "{{ appdb_host }}"
+    port: "{{ appdb_port }}"
+    timeout: "{{ service_start_timeout }}"
+
+- name: Import the Ops Manager package signing key
+  ansible.builtin.rpm_key:
+    key: "{{ ops_manager_gpg_key_url }}"
+    state: present
+
+- name: Install the Ops Manager RPM
+  ansible.builtin.dnf:
+    name: "{{ ops_manager_rpm_staging_path }}"
+    state: present
+
+- name: Render the Ops Manager properties file
+  ansible.builtin.template:
+    src: conf-mms.properties.j2
+    dest: "{{ ops_manager_config_path }}"
+    owner: root
+    group: "{{ ops_manager_service_user }}"
+    mode: '0640'
+  notify: Restart Ops Manager
+
+- name: Enable and start Ops Manager
+  ansible.builtin.systemd_service:
+    name: "{{ ops_manager_service_name }}"
+    enabled: true
+    state: started
+
+- name: Apply pending Ops Manager configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Poll the Ops Manager HTTP endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ ops_manager_http_port }}/"
+    method: GET
+    status_code: [200, 302, 303, 401, 403]
+    timeout: 10
+  register: ops_manager_health
+  failed_when: false
+  retries: "{{ (service_start_timeout | int / 5) | round(0, 'ceil') | int }}"
+  delay: 5
+  until: (ops_manager_health.status | default(0)) in [200, 302, 303, 401, 403]
+
+- name: Require a healthy Ops Manager HTTP endpoint
+  ansible.builtin.assert:
+    that:
+      - (ops_manager_health.status | default(0)) in [200, 302, 303, 401, 403]
+    fail_msg: Ops Manager did not return an accepted HTTP status before the startup timeout.

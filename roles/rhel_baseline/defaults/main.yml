@@ -1,0 +1,36 @@
+---
+rhel_baseline_packages:
+  - ca-certificates
+  - curl
+  - cyrus-sasl
+  - cyrus-sasl-gssapi
+  - cyrus-sasl-plain
+  - findutils
+  - gzip
+  - hostname
+  - iproute
+  - iputils
+  - java-21-openjdk-headless
+  - jq
+  - krb5-libs
+  - less
+  - libcurl
+  - lm_sensors-libs
+  - net-snmp
+  - net-snmp-agent-libs
+  - net-tools
+  - openldap-compat
+  - openssh-clients
+  - openssh-server
+  - openssl
+  - procps-ng
+  - python3
+  - shadow-utils
+  - sudo
+  - tar
+  - util-linux
+  - which
+  - xz-libs
+rhel_baseline_nofile_limit: 64000
+rhel_baseline_limits_path: /etc/security/limits.d/90-ops-manager.conf
+rhel_baseline_sshd_service_name: sshd

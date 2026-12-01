@@ -1,0 +1,17 @@
+---
+automation_agent_artifacts:
+  x86_64:
+    source: ""
+  aarch64:
+    source: ""
+  s390x:
+    source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm
+automation_agent_gpg_key_url: https://pgp.mongodb.com/automation-agent.asc
+automation_agent_staging_path: /var/tmp/mongodb-mms-automation-agent.rpm
+automation_agent_config_path: /etc/mongodb-mms/automation-agent.config
+automation_agent_log_file: /var/log/mongodb-mms-automation/automation-agent.log
+automation_agent_config_backup: /var/lib/mongodb-mms-automation/mms-cluster-config-backup.json
+automation_agent_service_name: mongodb-mms-automation-agent.service
+automation_agent_service_user: mongod
+automation_agent_service_group: mongod
+artifact_download_timeout: 300

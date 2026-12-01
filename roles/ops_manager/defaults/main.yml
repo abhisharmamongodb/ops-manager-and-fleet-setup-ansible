@@ -1,0 +1,21 @@
+---
+ops_manager_rpm_source: https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mms-9.0.2.532.20261110T1952Z.x86_64.rpm
+ops_manager_gpg_key_url: https://pgp.mongodb.com/opsmanager-9.0.asc
+ops_manager_rpm_staging_path: /var/tmp/mongodb-mms.rpm
+ops_manager_config_path: /opt/mongodb/mms/conf/conf-mms.properties
+ops_manager_service_name: mongodb-mms
+ops_manager_service_user: mongodb-mms
+appdb_host: appdb
+appdb_port: 27017
+ops_manager_host: ops-manager
+ops_manager_http_port: 8080
+ops_manager_https_port: 8443
+ops_manager_central_url: "http://{{ ops_manager_host }}:{{ ops_manager_http_port }}"
+ops_manager_default_properties:
+  mms.centralUrl: "{{ ops_manager_central_url }}"
+  mongodb.release.autoDownload: "false"
+  mongodb.release.autoDownload.enterprise: "false"
+  mongodb.release.modulePreference: enterpriseRequired
+ops_manager_properties: {}
+artifact_download_timeout: 300
+service_start_timeout: 180

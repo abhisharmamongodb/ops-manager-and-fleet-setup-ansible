@@ -1,0 +1,24 @@
+---
+# Copy to automation_agents.yml. The renderer expands the inclusive address
+# range and keeps these Paramiko password settings on every generated host.
+range:
+  start: 192.0.2.1
+  end: 192.0.2.3
+common_ssh:
+  ansible_port: "22"
+# Every address in the range needs a supported architecture unless this
+# optional default_architecture is set.
+architecture_by_host:
+  192.0.2.1: x86_64
+  192.0.2.2: aarch64
+  192.0.2.3: s390x
+# default_architecture: x86_64
+# Per-host SSH values override common_ssh values for that address.
+host_ssh:
+automation_agent_artifacts:
+  x86_64:
+    source: ""
+  aarch64:
+    source: ""
+  s390x:
+    source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm

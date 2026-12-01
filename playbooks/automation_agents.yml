@@ -1,0 +1,43 @@
+---
+- name: Install and configure MongoDB Automation Agents
+  hosts: automation_agents
+  become: true
+  gather_facts: true
+  vars:
+    automation_agent_config_file: ""
+  pre_tasks:
+    - name: Require an operator config manifest
+      ansible.builtin.assert:
+        that:
+          - automation_agent_config_file | length > 0
+          - automation_agent_config_file is file
+        fail_msg: Pass an existing config manifest with -e automation_agent_config_file=/absolute/path.
+
+    - name: Load the operator Automation Agent config manifest
+      ansible.builtin.include_vars:
+        file: "{{ automation_agent_config_file }}"
+        name: automation_agent_config
+      no_log: true
+
+    - name: Require the manual Ops Manager credential fields
+      ansible.builtin.assert:
+        that:
+          - automation_agent_config.mmsGroupId is defined
+          - automation_agent_config.mmsGroupId | length > 0
+          - automation_agent_config.mmsApiKey is defined
+          - automation_agent_config.mmsApiKey | length > 0
+          - automation_agent_config.mmsBaseUrl is defined
+          - automation_agent_config.mmsBaseUrl | length > 0
+        fail_msg: The config manifest must provide mmsGroupId, mmsApiKey, and mmsBaseUrl.
+      no_log: true
+
+    - name: Require a selected architecture artifact entry
+      ansible.builtin.assert:
+        that:
+          - agent_architecture is defined
+          - automation_agent_artifacts[agent_architecture] is defined
+          - automation_agent_artifacts[agent_architecture] is mapping
+          - automation_agent_artifacts[agent_architecture].source is defined
+        fail_msg: Each host needs a selected architecture artifact entry.
+  roles:
+    - mongodb_automation_agent

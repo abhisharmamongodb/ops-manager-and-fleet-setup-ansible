@@ -1,0 +1,21 @@
+---
+- name: Establish the RHEL 9 baseline
+  hosts: om_targets
+  become: true
+  gather_facts: true
+  roles:
+    - rhel_baseline
+
+- name: Install the MongoDB AppDB
+  hosts: appdb
+  become: true
+  gather_facts: false
+  roles:
+    - mongodb_appdb
+
+- name: Install Ops Manager after AppDB readiness
+  hosts: ops_manager
+  become: true
+  gather_facts: false
+  roles:
+    - ops_manager

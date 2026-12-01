@@ -1,0 +1,22 @@
+---
+ansible_connection: paramiko
+ansible_user: replace-with-ssh-user
+ansible_password: replace-with-ssh-password
+ansible_paramiko_look_for_keys: false
+ansible_python_interpreter: /usr/bin/python3
+
+# appdb_host must be reachable from the Ops Manager VM.
+appdb_host: 192.0.2.10
+appdb_port: 27017
+# ops_manager_host is the address clients use to reach Ops Manager.
+ops_manager_host: 198.51.100.20
+ops_manager_http_port: 8080
+ops_manager_https_port: 8443
+
+# Set the MongoDB AppDB source to an absolute controller path or HTTPS URL and
+# its checksum to the operator-supplied sha256:<64 hexadecimal characters> value.
+mongodb_enterprise_rpm_source: ""
+mongodb_enterprise_rpm_checksum: ""
+
+artifact_download_timeout: 300
+service_start_timeout: 180

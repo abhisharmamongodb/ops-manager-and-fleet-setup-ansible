@@ -1,0 +1,226 @@
+# Isolated Ops Manager Ansible Fixture
+
+This independently authored Ansible project installs a standalone MongoDB AppDB from an RPM artifact supplied by the operator and MongoDB Ops Manager from its default RPM URL. The same SSH-based playbook supports either disposable RHEL 9 Docker targets or operator-provided RHEL 9 VMs.
+
+## Scope And Non-Goals
+
+The project covers RHEL 9 baseline packages, checksum-verified MongoDB AppDB RPM staging, source-based Automation Agent RPM staging, AppDB readiness, Ops Manager installation, and a local HTTP health check. A separate, post-setup playbook can install Automation Agents after a human completes first-user, project, and API-key setup. It deliberately does not configure MongoDB authentication, first-user signup, projects, API keys, backup, TLS, credentials, production hardening, CI, or service integrations.
+
+MongoDB AppDB and Automation Agent RPMs, credentials, certificates, and all generated state are supplied or created by the operator and are not committed. This framework is independently authored and does not import or execute external automation projects.
+
+## Layout
+
+- `containers/`: UBI 9 systemd/SSH Docker fixture using an unprivileged systemd setup.
+- `inventory/docker/`: native SSH inventory for the published Docker SSH ports.
+- `inventory/real/`: an editable, ignored real-VM inventory derived from the tracked example.
+- `playbooks/`: SSH ping and dependency-ordered installation playbooks.
+- `roles/`: RHEL baseline, AppDB, and Ops Manager roles using built-in Ansible modules.
+- `scripts/start-docker.sh`: starts the local Docker fixture.
+- `scripts/install.sh`: runs the shared installation playbook against an inventory.
+- `scripts/render-docker-network-inventory.py`: discovers fixture network IPs into an ignored controller inventory.
+- `scripts/install-docker-network.sh`: runs the shared installation playbook from an attached controller container.
+- `scripts/render-automation-agent-inventory.py`: expands an operator-owned IPv4 range into an SSH inventory.
+- `scripts/install-automation-agents.sh`: runs the separate Automation Agent rollout playbook.
+- `tests/`: static, offline project contracts.
+
+## Tool Setup
+
+Run all commands below from `/Users/abhi.sharma/workspace/om-setup`:
+
+```bash
+cd /Users/abhi.sharma/workspace/om-setup
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+Docker Compose and a Docker daemon are required only for the local fixture. The static tests and syntax checks do not install packages on managed hosts.
+
+## Artifact Variables And Checksums
+
+The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS URL with a checksum exactly `sha256:` followed by 64 hexadecimal characters. Automation Agent artifacts require only an absolute controller-local RPM path or HTTPS URL; they are downloaded without checksum enforcement.
+
+Ops Manager defaults to `https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mms-9.0.2.532.20261110T1952Z.x86_64.rpm` and does not enforce a checksum. To use a local Ops Manager RPM instead, pass `-e "ops_manager_rpm_source=/absolute/path/mongodb-mms.rpm"`; no checksum is needed.
+
+```bash
+export MONGODB_RPM=/absolute/path/mongodb-enterprise-server.rpm
+export MONGODB_SHA256=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+```
+
+Do not use the example checksum. Replace both values with the MongoDB AppDB artifact and its real SHA-256 digest. An HTTPS value may be passed instead of the absolute RPM path.
+
+## Docker Workflows
+
+### Host-Side Published-Port Workflow
+
+Start the fixture:
+
+```bash
+./scripts/start-docker.sh
+```
+
+The wrapper validates the Compose configuration and starts UBI 9 amd64 systemd/SSH targets without `privileged: true`. Compose supplies the host cgroup namespace, cgroup mount, `/run` tmpfs mounts, and systemd stop signal. Docker Desktop may emulate amd64 on Apple Silicon. AppDB SSH is published at `127.0.0.1:2222`; Ops Manager SSH is published at `127.0.0.1:2223`. Ops Manager HTTP and HTTPS are published at host ports `8080` and `8443`.
+
+Docker authentication is the public fixture-only credential `ansible` / `ansible`; it is not secure and must never be used for real hosts. The Docker inventory uses Ansible's built-in Paramiko connection plugin. Verify SSH and the Ansible connection before an RPM installation:
+
+```bash
+nc -vz 127.0.0.1 2222
+nc -vz 127.0.0.1 2223
+.venv/bin/ansible all -i inventory/docker/hosts.yml -m ansible.builtin.ping -vv
+.venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
+```
+
+Install with the shared wrapper. Additional options, including the MongoDB AppDB artifact arguments, are forwarded unchanged to Ansible:
+
+```bash
+./scripts/install.sh inventory/docker/hosts.yml \
+  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
+  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+```
+
+Verify the HTTP endpoint and repeat the same installation command to check idempotence:
+
+```bash
+curl http://127.0.0.1:8080/
+```
+
+The response may be a redirect or an authentication response before first-user setup. First-user browser setup remains a manual step.
+
+Clean up the disposable fixture when finished:
+
+```bash
+docker compose -f containers/compose.yml down --volumes --remove-orphans
+rm -f inventory/docker/hosts.network.generated.yml
+rm -rf .venv
+```
+
+### Network-Controller Workflow
+
+Use this Docker Desktop-compatible path when the host cannot route directly to Docker container IPs. It preserves the host-side published-port workflow above. After the fixture starts, the wrapper discovers the `appdb` and `ops-manager` IPv4 addresses on `om_fixture`, writes the ignored `inventory/docker/hosts.network.generated.yml`, and starts an attached Ansible controller on that same network. The generated inventory reaches both SSH targets on port `22` through Paramiko and passes the discovered addresses as `appdb_host` and `ops_manager_host`.
+
+```bash
+./scripts/start-docker.sh
+./scripts/install-docker-network.sh \
+  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
+  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+```
+
+The controller has no published ports and no Docker socket. It runs the existing SSH playbook rather than using a container-shell shortcut or an Ansible local connection.
+
+```bash
+curl http://127.0.0.1:8080/
+```
+
+An RPM stored outside this repository may need an additional read-only controller bind mount to be usable as a controller-local source. Otherwise, use the existing HTTPS source contract. Do not invent a checksum or download artifacts during setup.
+
+## Real VM Workflow
+
+Create the ignored operator inventory, then replace every TEST-NET address and SSH port with values for the two RHEL 9 VMs:
+
+```bash
+cp inventory/real/hosts.example.yml inventory/real/hosts.yml
+```
+
+Real VM defaults are centralized in `inventory/real/group_vars/all.yml`: Paramiko connection, shared `ansible_user`, shared `ansible_password`, and `ansible_paramiko_look_for_keys: false`. The tracked password is only the non-secret `replace-with-ssh-password` placeholder. Store real passwords only in the ignored inventory or protected Ansible Vault storage. Add `ansible_user`, `ansible_password`, or other host variables directly under an individual host when one IP needs an override. Real examples require neither private keys nor an OpenSSH configuration file. Host-key checking stays enabled by default for real VMs.
+
+In `inventory/real/group_vars/all.yml`, set `appdb_host` to an address reachable from the Ops Manager VM and set `ops_manager_host` to the address clients use to reach Ops Manager. Set the MongoDB AppDB artifact source and checksum there or pass the same `-e` values used in the Docker workflow. Ops Manager uses the default URL above unless an optional local `ops_manager_rpm_source` override is passed without a checksum.
+
+Run the same playbook through native SSH:
+
+```bash
+./scripts/install.sh inventory/real/hosts.yml \
+  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
+  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+```
+
+No container-shell shortcut is used: all package, service, configuration, readiness, and health work runs through Ansible's SSH connection to each target. First-user browser setup remains manual.
+
+## Automation Agent Workflow
+
+This is a second, manual-boundary workflow. First run the existing Ops Manager installation above. Then, in the Ops Manager browser UI, create the first user, create the project, and create the Automation Agent API key. This repository never automates those actions.
+
+Copy the ignored credential manifest and enter the manually created project values. Keep this file private: it contains the API key.
+
+```bash
+cp inventory/real/automation_agent_config.example.yml \
+  inventory/real/automation_agent_config.yml
+```
+
+Copy the range manifest, set the inclusive IPv4 range, shared port, each host's architecture, and operator-supplied RPM source for every architecture that will be rolled out. The generated inventory inherits the shared Paramiko username/password from `inventory/real/group_vars/all.yml`; add `ansible_user` or `ansible_password` under `host_ssh` for a per-IP override. The tracked password is only the non-secret `replace-with-ssh-password` placeholder: keep real passwords in the ignored manifest or protected Ansible Vault storage. The real range example requires neither private keys nor an OpenSSH configuration file, and host-key checking remains enabled by default. The renderer supports only `x86_64`, `aarch64`, and `s390x`; every expanded address needs an explicit architecture unless `default_architecture` is set. Per-host SSH values in `host_ssh` override `common_ssh`.
+
+```bash
+cp inventory/real/automation_agents.example.yml inventory/real/automation_agents.yml
+./scripts/render-automation-agent-inventory.py \
+  inventory/real/automation_agents.yml \
+  inventory/real/automation_agents.generated.yml
+```
+
+Automation Agent artifacts use an absolute controller-local RPM path or HTTPS source without a checksum. The s390x example defaults to `https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm`; override it when the running Ops Manager Agent Download page provides a different endpoint. MongoDB documentation says s390x Automation Agent support returns in Ops Manager 8.0.22; do not substitute another architecture when no s390x artifact exists.
+
+Roll out over SSH with the separate wrapper. Pass `--limit` to begin with a subset of the generated `automation_agents` group:
+
+```bash
+./scripts/install-automation-agents.sh \
+  inventory/real/automation_agents.generated.yml \
+  inventory/real/automation_agent_config.yml \
+  --limit 192.0.2.1
+```
+
+The rollout does not use a container-shell shortcut, create Ops Manager projects or API keys, or claim live registration. It only installs, configures, starts, and verifies the local Automation Agent service with the manually supplied values.
+
+### Optional s390x Docker Fixture
+
+This optional overlay emulates an s390x RHEL 9 Automation Agent host over the same Paramiko password SSH fixture contract. Start the normal amd64 fixture first so Ops Manager is available:
+
+```bash
+./scripts/start-docker.sh
+```
+
+In the Ops Manager browser UI, manually create the project and Automation Agent API key. Copy the Docker config manifest and replace its `mmsGroupId`, `mmsApiKey`, and `mmsBaseUrl` values:
+
+```bash
+cp inventory/docker/automation_agent_config.s390x.example.yml \
+  inventory/docker/automation_agent_config.s390x.yml
+```
+
+`inventory/docker/automation_agents.s390x.example.yml` uses the same default s390x URL. Override `automation_agent_artifacts.s390x.source` with the official Ops Manager download URL or an absolute local RPM path when needed. The rollout fails before installation when the source is blank; no artifact is downloaded during static validation.
+
+Docker must have s390x binfmt/QEMU emulation support before the overlay can build and run. Start only the optional target with both Compose files:
+
+```bash
+docker compose -f containers/compose.yml -f containers/compose.s390x.yml \
+  up -d --build automation-agent-s390x
+```
+
+Then use the separate SSH playbook wrapper. Add `--limit automation-agent-s390x` if desired:
+
+```bash
+./scripts/install-automation-agents.sh \
+  inventory/docker/automation_agents.s390x.example.yml \
+  inventory/docker/automation_agent_config.s390x.yml
+```
+
+s390x Automation Agent availability depends on the selected Ops Manager version. MongoDB documentation says official IBM Z support returns in Ops Manager 8.0.22. This fixture validates the Ansible and configuration flow under Docker emulation, not production s390x performance.
+
+## Static Validation
+
+These checks are offline and do not execute an RPM installation:
+
+```bash
+.venv/bin/python -m pytest tests/test_project_contract.py
+.venv/bin/python -m pytest tests/test_docker_network_controller.py
+.venv/bin/ansible-inventory --graph -i inventory/docker/hosts.yml
+.venv/bin/ansible-inventory --graph -i inventory/docker/automation_agents.s390x.example.yml
+.venv/bin/ansible-inventory --graph -i inventory/real/hosts.example.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/docker/hosts.yml playbooks/ping.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/docker/hosts.yml playbooks/ops_manager.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/docker/automation_agents.s390x.example.yml playbooks/automation_agents.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ping.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ops_manager.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/real/automation_agents.generated.yml playbooks/automation_agents.yml
+```
+
+## Comparison With Karl Denby's `mongo-infra-docker`
+
+At [main commit `572f238be8c67714ac405de5ffff6b484fe05433`](https://github.com/karl-denby/mongo-infra-docker/tree/572f238be8c67714ac405de5ffff6b484fe05433), Karl Denby's main Docker path uses privileged UBI 8 systemd containers, installs RPMs during image build, colocates AppDB and Ops Manager in the `ops` container, publishes `8080`/`8443` plus other ports, and uses Compose/quick-start with a fixed five-minute wait and manual setup. Karl installs an Automation Agent RPM in its node Dockerfiles after manual group/API-key setup, but does not automate project or API-key creation and has no s390x artifact path. It does not provide this project's Ansible-over-SSH real-VM inventory contract.
+
+This project uses UBI 9 amd64 SSH targets, runtime Ansible RPM staging with a required SHA-256 checksum for MongoDB AppDB and source-only Automation Agent artifacts, the default Ops Manager RPM URL without checksum enforcement, separate AppDB and Ops Manager targets, bounded readiness checks, and the same manual first-user boundary. Only installation-shape concepts are reused; no scripts, configuration files, or automation-agent configuration are copied or invoked.

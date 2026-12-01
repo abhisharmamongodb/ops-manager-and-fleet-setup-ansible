@@ -1,0 +1,5 @@
+---
+- name: Restart MongoDB Automation Agent
+  ansible.builtin.systemd_service:
+    name: "{{ automation_agent_service_name }}"
+    state: restarted

@@ -1,0 +1,15 @@
+---
+mongodb_enterprise_rpm_source: ""
+mongodb_enterprise_rpm_checksum: ""
+mongodb_rpm_gpg_key_url: https://pgp.mongodb.com/server-9.asc
+mongodb_enterprise_rpm_staging_path: /var/tmp/mongodb-enterprise.rpm
+mongodb_appdb_config_path: /etc/mongod.conf
+mongodb_appdb_systemd_override_path: /etc/systemd/system/mongod.service.d/10-om-setup.conf
+mongodb_appdb_data_path: /var/lib/mongo
+mongodb_appdb_log_path: /var/log/mongodb
+mongodb_appdb_service_name: mongod
+mongodb_appdb_service_user: mongod
+appdb_host: appdb
+appdb_port: 27017
+artifact_download_timeout: 300
+service_start_timeout: 180

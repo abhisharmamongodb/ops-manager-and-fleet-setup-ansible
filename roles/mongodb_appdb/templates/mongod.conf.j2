@@ -1,0 +1,8 @@
+storage:
+  dbPath: {{ mongodb_appdb_data_path }}
+systemLog:
+  destination: file
+  path: {{ mongodb_appdb_log_path }}/mongod.log
+net:
+  bindIp: 0.0.0.0
+  port: {{ appdb_port }}

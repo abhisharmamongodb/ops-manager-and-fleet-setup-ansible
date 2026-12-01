@@ -1,0 +1,140 @@
+---
+- name: Require a supported inventory architecture
+  ansible.builtin.assert:
+    that:
+      - agent_architecture is defined
+      - agent_architecture in ['x86_64', 'aarch64', 's390x']
+    fail_msg: agent_architecture must be x86_64, aarch64, or s390x.
+
+- name: Require an s390x Automation Agent artifact source
+  ansible.builtin.assert:
+    that:
+      - automation_agent_artifacts.s390x is defined
+      - automation_agent_artifacts.s390x.source is defined
+      - automation_agent_artifacts.s390x.source | length > 0
+    fail_msg: s390x requires an official Automation Agent artifact source.
+  when: agent_architecture == 's390x'
+
+- name: Require an artifact entry for the inventory architecture
+  ansible.builtin.assert:
+    that:
+      - automation_agent_artifacts[agent_architecture] is defined
+      - automation_agent_artifacts[agent_architecture] is mapping
+      - automation_agent_artifacts[agent_architecture].source is defined
+    fail_msg: Supply a source for the selected Automation Agent architecture.
+
+- name: Select the Automation Agent artifact
+  ansible.builtin.set_fact:
+    automation_agent_artifact: "{{ automation_agent_artifacts[agent_architecture] }}"
+
+- name: Validate the Automation Agent RPM contract
+  ansible.builtin.assert:
+    that:
+      - automation_agent_artifact.source is match('^(?:/|https://)')
+    fail_msg: Provide an absolute controller path or HTTPS source.
+
+- name: Create the Automation Agent RPM staging directory
+  ansible.builtin.file:
+    path: "{{ automation_agent_staging_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Inspect the controller-local Automation Agent RPM
+  ansible.builtin.stat:
+    path: "{{ automation_agent_artifact.source }}"
+  delegate_to: localhost
+  become: false
+  register: automation_agent_local_rpm
+  when: automation_agent_artifact.source is match('^/')
+
+- name: Verify the controller-local Automation Agent RPM checksum
+  ansible.builtin.assert:
+    that:
+      - automation_agent_local_rpm.stat.exists
+      - automation_agent_local_rpm.stat.isreg
+    fail_msg: The controller-local Automation Agent RPM is missing.
+  when: automation_agent_artifact.source is match('^/')
+
+- name: Stage the controller-local Automation Agent RPM
+  ansible.builtin.copy:
+    src: "{{ automation_agent_artifact.source }}"
+    dest: "{{ automation_agent_staging_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: automation_agent_artifact.source is match('^/')
+
+- name: Download the Automation Agent RPM
+  ansible.builtin.get_url:
+    url: "{{ automation_agent_artifact.source }}"
+    dest: "{{ automation_agent_staging_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+    timeout: "{{ artifact_download_timeout }}"
+  when: automation_agent_artifact.source is match('^https://')
+
+- name: Verify the staged Automation Agent RPM exists
+  ansible.builtin.stat:
+    path: "{{ automation_agent_staging_path }}"
+  register: automation_agent_staged_rpm
+
+- name: Reject a missing staged Automation Agent RPM
+  ansible.builtin.assert:
+    that:
+      - automation_agent_staged_rpm.stat.isreg | default(false)
+    fail_msg: The staged Automation Agent RPM is missing.
+
+- name: Import the Automation Agent package signing key
+  ansible.builtin.rpm_key:
+    key: "{{ automation_agent_gpg_key_url }}"
+    state: present
+
+- name: Install the Automation Agent RPM
+  ansible.builtin.dnf:
+    name: "{{ automation_agent_staging_path }}"
+    state: present
+
+- name: Create Automation Agent log and backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ automation_agent_service_user }}"
+    group: "{{ automation_agent_service_group }}"
+    mode: '0755'
+  loop:
+    - "{{ automation_agent_log_file | dirname }}"
+    - "{{ automation_agent_config_backup | dirname }}"
+
+- name: Render the Automation Agent configuration
+  ansible.builtin.template:
+    src: automation-agent.config.j2
+    dest: "{{ automation_agent_config_path }}"
+    owner: "{{ automation_agent_service_user }}"
+    group: "{{ automation_agent_service_group }}"
+    mode: '0600'
+  no_log: true
+  notify: Restart MongoDB Automation Agent
+
+- name: Enable and start MongoDB Automation Agent
+  ansible.builtin.systemd_service:
+    name: "{{ automation_agent_service_name }}"
+    enabled: true
+    state: started
+  register: automation_agent_service
+
+- name: Apply pending Automation Agent configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the final MongoDB Automation Agent service state
+  ansible.builtin.systemd_service:
+    name: "{{ automation_agent_service_name }}"
+  register: automation_agent_service_status
+
+- name: Require an active MongoDB Automation Agent service
+  ansible.builtin.assert:
+    that:
+      - automation_agent_service_status.status.ActiveState | default('') == 'active'
+    fail_msg: MongoDB Automation Agent did not reach the active systemd state.

@@ -1,0 +1,4 @@
+{% set configured_properties = ops_manager_default_properties | combine(ops_manager_properties) | combine({'mongo.mongoUri': 'mongodb://' ~ appdb_host ~ ':' ~ (appdb_port | string)}) %}
+{% for property in configured_properties | dict2items | sort(attribute='key') %}
+{{ property.key }}={{ property.value }}
+{% endfor %}

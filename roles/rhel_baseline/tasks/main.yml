@@ -1,0 +1,28 @@
+---
+- name: Assert Red Hat Enterprise Linux family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'RedHat'
+      - ansible_distribution_major_version | int == 9
+    fail_msg: This role supports only Red Hat family version 9 hosts.
+
+- name: Install the RHEL baseline packages
+  ansible.builtin.dnf:
+    name: "{{ rhel_baseline_packages }}"
+    state: present
+    update_cache: true
+    allowerasing: true
+
+- name: Configure the nofile limit
+  ansible.builtin.template:
+    src: nofile.conf.j2
+    dest: "{{ rhel_baseline_limits_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable and start SSH
+  ansible.builtin.systemd_service:
+    name: "{{ rhel_baseline_sshd_service_name }}"
+    enabled: true
+    state: started

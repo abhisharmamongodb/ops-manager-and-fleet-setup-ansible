@@ -1,0 +1,8 @@
+---
+- name: Verify SSH access to all fixture hosts
+  hosts: om_targets
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ping managed host
+      ansible.builtin.ping:

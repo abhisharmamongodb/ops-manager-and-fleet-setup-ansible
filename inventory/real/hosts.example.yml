@@ -1,0 +1,17 @@
+---
+all:
+  children:
+    appdb:
+      hosts:
+        appdb_vm:
+          ansible_host: 192.0.2.10
+          ansible_port: 22
+    ops_manager:
+      hosts:
+        ops_manager_vm:
+          ansible_host: 198.51.100.20
+          ansible_port: 22
+    om_targets:
+      children:
+        appdb:
+        ops_manager:

@@ -1,0 +1,6 @@
+---
+# Copy to automation_agent_config.yml and replace each value after completing
+# the manual Ops Manager first-user, project, and API-key setup.
+mmsGroupId: ""
+mmsApiKey: ""
+mmsBaseUrl: ""

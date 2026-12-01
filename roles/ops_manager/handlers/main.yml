@@ -1,0 +1,5 @@
+---
+- name: Restart Ops Manager
+  ansible.builtin.systemd_service:
+    name: "{{ ops_manager_service_name }}"
+    state: restarted

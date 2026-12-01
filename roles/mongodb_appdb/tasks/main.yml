@@ -1,0 +1,131 @@
+---
+- name: Validate the MongoDB RPM contract
+  ansible.builtin.assert:
+    that:
+      - mongodb_enterprise_rpm_source is match('^(?:/|https://)')
+      - mongodb_enterprise_rpm_checksum is match('^sha256:[0-9a-fA-F]{64}$')
+    fail_msg: Provide an absolute controller path or HTTPS source and a sha256 checksum.
+
+- name: Create the MongoDB RPM staging directory
+  ansible.builtin.file:
+    path: "{{ mongodb_enterprise_rpm_staging_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Inspect the controller-local MongoDB RPM
+  ansible.builtin.stat:
+    path: "{{ mongodb_enterprise_rpm_source }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  register: mongodb_appdb_local_rpm
+  when: mongodb_enterprise_rpm_source is match('^/')
+
+- name: Verify the controller-local MongoDB RPM checksum
+  ansible.builtin.assert:
+    that:
+      - mongodb_appdb_local_rpm.stat.exists
+      - mongodb_appdb_local_rpm.stat.isreg
+      - mongodb_appdb_local_rpm.stat.checksum == (mongodb_enterprise_rpm_checksum | regex_replace('^sha256:', ''))
+    fail_msg: The controller-local MongoDB RPM is missing or does not match its SHA-256 checksum.
+  when: mongodb_enterprise_rpm_source is match('^/')
+
+- name: Stage the controller-local MongoDB RPM
+  ansible.builtin.copy:
+    src: "{{ mongodb_enterprise_rpm_source }}"
+    dest: "{{ mongodb_enterprise_rpm_staging_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: mongodb_enterprise_rpm_source is match('^/')
+
+- name: Download the checksum-verified MongoDB RPM
+  ansible.builtin.get_url:
+    url: "{{ mongodb_enterprise_rpm_source }}"
+    dest: "{{ mongodb_enterprise_rpm_staging_path }}"
+    checksum: "{{ mongodb_enterprise_rpm_checksum }}"
+    owner: root
+    group: root
+    mode: '0644'
+    timeout: "{{ artifact_download_timeout }}"
+  when: mongodb_enterprise_rpm_source is match('^https://')
+
+- name: Verify the staged MongoDB RPM checksum
+  ansible.builtin.stat:
+    path: "{{ mongodb_enterprise_rpm_staging_path }}"
+    checksum_algorithm: sha256
+  register: mongodb_appdb_staged_rpm
+
+- name: Reject a missing or mismatched staged MongoDB RPM
+  ansible.builtin.assert:
+    that:
+      - mongodb_appdb_staged_rpm.stat.isreg | default(false)
+      - mongodb_appdb_staged_rpm.stat.checksum | default('') == (mongodb_enterprise_rpm_checksum | regex_replace('^sha256:', ''))
+    fail_msg: The staged MongoDB RPM is missing or does not match its SHA-256 checksum.
+
+- name: Import the MongoDB package signing key
+  ansible.builtin.rpm_key:
+    key: "{{ mongodb_rpm_gpg_key_url }}"
+    state: present
+
+- name: Install the MongoDB RPM
+  ansible.builtin.dnf:
+    name: "{{ mongodb_enterprise_rpm_staging_path }}"
+    state: present
+
+- name: Create MongoDB data and log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ mongodb_appdb_service_user }}"
+    group: "{{ mongodb_appdb_service_user }}"
+    mode: '0755'
+  loop:
+    - "{{ mongodb_appdb_data_path }}"
+    - "{{ mongodb_appdb_log_path }}"
+
+- name: Render the standalone MongoDB configuration
+  ansible.builtin.template:
+    src: mongod.conf.j2
+    dest: "{{ mongodb_appdb_config_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart MongoDB AppDB
+
+- name: Create the MongoDB systemd override directory
+  ansible.builtin.file:
+    path: "{{ mongodb_appdb_systemd_override_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Clear the incompatible MongoDB GLIBC tunable
+  ansible.builtin.copy:
+    dest: "{{ mongodb_appdb_systemd_override_path }}"
+    content: |
+      [Service]
+      UnsetEnvironment=GLIBC_TUNABLES
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart MongoDB AppDB
+
+- name: Enable and start MongoDB
+  ansible.builtin.systemd_service:
+    name: "{{ mongodb_appdb_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply pending MongoDB configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the MongoDB AppDB port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ appdb_port }}"
+    timeout: "{{ service_start_timeout }}"
