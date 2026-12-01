@@ -35,6 +35,18 @@ python -m venv .venv
 
 Docker Compose and a Docker daemon are required only for the local fixture. The static tests and syntax checks do not install packages on managed hosts.
 
+## Docker Hardware Requirements
+
+For the local Ops Manager run, give Docker Desktop at least 8 GB of memory;
+12 GB or more is preferable because the Ops Manager JVM and MongoDB run
+concurrently. Allow amd64 emulation on Apple Silicon and keep at least 10 GB
+of free Docker disk space. Confirm the daemon before starting:
+
+```bash
+docker info --format '{{.ServerVersion}}'
+docker context show
+```
+
 ## Artifact Variables And Checksums
 
 The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS URL with a checksum exactly `sha256:` followed by 64 hexadecimal characters. Automation Agent artifacts require only an absolute controller-local RPM path or HTTPS URL; they are downloaded without checksum enforcement.
@@ -42,11 +54,46 @@ The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS U
 Ops Manager defaults to `https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mms-9.0.2.532.20261110T1952Z.x86_64.rpm` and does not enforce a checksum. To use a local Ops Manager RPM instead, pass `-e "ops_manager_rpm_source=/absolute/path/mongodb-mms.rpm"`; no checksum is needed.
 
 ```bash
-export MONGODB_RPM=/absolute/path/mongodb-enterprise-server.rpm
-export MONGODB_SHA256=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+export MONGODB_RPM='https://repo.mongodb.com/yum/redhat/8/mongodb-enterprise/9.0/x86_64/RPMS/mongodb-enterprise-server-9.0.2-1.el8.x86_64.rpm'
+export MONGODB_SHA256='sha256:fd83d68f9bddf27244d57565b49035095e3291f87e259ffa4dd4d15e027c16a0'
 ```
 
-Do not use the example checksum. Replace both values with the MongoDB AppDB artifact and its real SHA-256 digest. An HTTPS value may be passed instead of the absolute RPM path.
+These are the public AppDB artifact values used by the verified local run. If
+you use a different artifact, replace both values with its real SHA-256 digest.
+The Ops Manager RPM defaults to the URL in the role defaults and requires no
+source or checksum override.
+
+## Complete Local Docker Run
+
+Run this sequence from the project root. The installation runs inside an
+Ansible controller container attached to the same Docker network, so its
+inventory uses the target container IPs and SSH port 22 rather than the host
+ports 2222/2223.
+
+```bash
+cd /Users/abhi.sharma/workspace/om-setup
+
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+
+docker info --format '{{.ServerVersion}}'
+./scripts/start-docker.sh
+docker compose -f containers/compose.yml ps
+
+nc -vz 127.0.0.1 2222
+nc -vz 127.0.0.1 2223
+.venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
+
+./scripts/install-docker-network.sh \
+  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
+  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+
+docker compose -f containers/compose.yml ps
+curl -i http://127.0.0.1:8080/
+```
+
+The expected HTTP response is normally a redirect to the login/setup page.
+Run the install command a second time to verify idempotence.
 
 ## Docker Workflows
 
@@ -89,6 +136,7 @@ Clean up the disposable fixture when finished:
 
 ```bash
 docker compose -f containers/compose.yml down --volumes --remove-orphans
+docker compose -f containers/compose.yml -f containers/compose.s390x.yml down --volumes --remove-orphans
 rm -f inventory/docker/hosts.network.generated.yml
 rm -rf .venv
 ```
@@ -197,6 +245,15 @@ Then use the separate SSH playbook wrapper. Add `--limit automation-agent-s390x`
 ./scripts/install-automation-agents.sh \
   inventory/docker/automation_agents.s390x.example.yml \
   inventory/docker/automation_agent_config.s390x.yml
+```
+
+Verify the agent service over SSH without printing the API key:
+
+```bash
+.venv/bin/ansible automation-agent-s390x \
+  -i inventory/docker/automation_agents.s390x.example.yml \
+  -b -m ansible.builtin.shell \
+  -a 'systemctl is-enabled mongodb-mms-automation-agent.service && systemctl is-active mongodb-mms-automation-agent.service'
 ```
 
 s390x Automation Agent availability depends on the selected Ops Manager version. MongoDB documentation says official IBM Z support returns in Ops Manager 8.0.22. This fixture validates the Ansible and configuration flow under Docker emulation, not production s390x performance.
