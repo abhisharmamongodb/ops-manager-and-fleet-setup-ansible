@@ -15,13 +15,9 @@ MongoDB AppDB and Automation Agent RPMs, credentials, certificates, and all gene
 - `inventory/real/`: an editable, ignored real-VM inventory derived from the tracked example.
 - `playbooks/`: SSH ping and dependency-ordered installation playbooks.
 - `roles/`: RHEL baseline, AppDB, and Ops Manager roles using built-in Ansible modules.
-- `scripts/start-docker.sh`: starts the local Docker fixture.
-- `scripts/install.sh`: runs the shared installation playbook against an inventory.
-- `scripts/render-docker-network-inventory.py`: discovers fixture network IPs into an ignored controller inventory.
-- `scripts/install-docker-network.sh`: runs the shared installation playbook from an attached controller container.
-- `scripts/render-automation-agent-inventory.py`: expands an operator-owned IPv4 range into an SSH inventory.
-- `scripts/install-automation-agents.sh`: runs the separate Automation Agent rollout playbook.
-- `scripts/install-docker-automation-agents.sh`: runs the Agent rollout against the four-container s390x Docker range.
+- `scripts/docker/`: controller-backed Docker workflows: `start.sh`, `install-ops-manager.sh`, `install-automation-agents.sh`, and `render-network-inventory.py`.
+- `scripts/hosts/`: operator-machine workflows: `install-ops-manager.sh`, `install-automation-agents.sh`, and `render-automation-agent-inventory.py`.
+- `scripts/start-docker.sh`, `scripts/install.sh`, `scripts/install-docker-network.sh`, `scripts/install-automation-agents.sh`, `scripts/install-docker-automation-agents.sh`, `scripts/render-docker-network-inventory.py`, and `scripts/render-automation-agent-inventory.py`: compatibility aliases for existing users; use the canonical paths above for new commands.
 - `tests/`: static, offline project contracts.
 
 ## Tool Setup
@@ -78,14 +74,14 @@ python -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 
 docker info --format '{{.ServerVersion}}'
-./scripts/start-docker.sh
+./scripts/docker/start.sh
 docker compose -f containers/compose.yml ps
 
 nc -vz 127.0.0.1 2222
 nc -vz 127.0.0.1 2223
 .venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
 
-./scripts/install-docker-network.sh \
+./scripts/docker/install-ops-manager.sh \
   -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
   -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
 
@@ -98,12 +94,17 @@ Run the install command a second time to verify idempotence.
 
 ## Docker Workflows
 
-### Host-Side Published-Port Workflow
+### Optional Host-Direct Published-Port Workflow
+
+Use this only when you intentionally want Ansible to run on the operator
+machine against Docker's published SSH ports. The canonical Docker setup uses
+the controller-backed `scripts/docker/install-ops-manager.sh` workflow above;
+the host wrapper here is the direct-Ansible counterpart.
 
 Start the fixture:
 
 ```bash
-./scripts/start-docker.sh
+./scripts/docker/start.sh
 ```
 
 The wrapper validates the Compose configuration and starts UBI 9 amd64 systemd/SSH targets without `privileged: true`. Compose supplies the host cgroup namespace, cgroup mount, `/run` tmpfs mounts, and systemd stop signal. Docker Desktop may emulate amd64 on Apple Silicon. AppDB SSH is published at `127.0.0.1:2222`; Ops Manager SSH is published at `127.0.0.1:2223`. Ops Manager HTTP and HTTPS are published at host ports `8081` and `8443`.
@@ -119,10 +120,10 @@ nc -vz 127.0.0.1 2223
 .venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
 ```
 
-Install with the shared wrapper. Additional options, including the MongoDB AppDB artifact arguments, are forwarded unchanged to Ansible:
+Install directly from the operator machine with the host wrapper. Additional options, including the MongoDB AppDB artifact arguments, are forwarded unchanged to Ansible:
 
 ```bash
-./scripts/install.sh inventory/docker/hosts.yml \
+./scripts/hosts/install-ops-manager.sh inventory/docker/hosts.yml \
   -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
   -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
 ```
@@ -149,8 +150,8 @@ rm -rf .venv
 Use this Docker Desktop-compatible path when the host cannot route directly to Docker container IPs. It preserves the host-side published-port workflow above. After the fixture starts, the wrapper discovers the `appdb` and `ops-manager` IPv4 addresses on `om_fixture`, writes the ignored `inventory/docker/hosts.network.generated.yml`, and starts an attached Ansible controller on that same network. The generated inventory reaches both SSH targets on port `22` through Paramiko and passes the discovered addresses as `appdb_host` and `ops_manager_host`.
 
 ```bash
-./scripts/start-docker.sh
-./scripts/install-docker-network.sh \
+./scripts/docker/start.sh
+./scripts/docker/install-ops-manager.sh \
   -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
   -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
 ```
@@ -178,7 +179,7 @@ In `inventory/real/group_vars/all.yml`, set `appdb_host` to an address reachable
 Run the same playbook through native SSH:
 
 ```bash
-./scripts/install.sh inventory/real/hosts.yml \
+./scripts/hosts/install-ops-manager.sh inventory/real/hosts.yml \
   -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
   -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
 ```
@@ -200,7 +201,7 @@ Copy the range manifest, set the inclusive IPv4 range, shared port, each host's 
 
 ```bash
 cp inventory/real/automation_agents.example.yml inventory/real/automation_agents.yml
-./scripts/render-automation-agent-inventory.py \
+./scripts/hosts/render-automation-agent-inventory.py \
   inventory/real/automation_agents.yml \
   inventory/real/automation_agents.generated.yml
 ```
@@ -210,7 +211,7 @@ Automation Agent artifacts use an absolute controller-local RPM path or HTTPS so
 Roll out over SSH with the separate wrapper. Pass `--limit` to begin with a subset of the generated `automation_agents` group:
 
 ```bash
-./scripts/install-automation-agents.sh \
+./scripts/hosts/install-automation-agents.sh \
   inventory/real/automation_agents.generated.yml \
   inventory/real/automation_agent_config.yml \
   --limit 192.0.2.1
@@ -223,7 +224,7 @@ The rollout does not use a container-shell shortcut, create Ops Manager projects
 This optional overlay emulates four s390x RHEL 9 Automation Agent hosts over the same Paramiko password SSH fixture contract. The services use static Docker IPs `172.20.0.10` through `172.20.0.13`; the Ops Manager container is fixed at `172.20.0.3`. Start the normal amd64 fixture first so Ops Manager is available:
 
 ```bash
-./scripts/start-docker.sh
+./scripts/docker/start.sh
 ```
 
 In the Ops Manager browser UI, manually create the project and Automation Agent API key. Copy the Docker config manifest and replace its `mmsGroupId`, `mmsApiKey`, and `mmsBaseUrl` values:
@@ -247,7 +248,7 @@ docker compose -f containers/compose.yml -f containers/compose.s390x.yml \
 Use the ranged inventory and attached controller wrapper. The YAML range `172.20.0.[10:13]` expands to four hosts on SSH port 22:
 
 ```bash
-./scripts/install-docker-automation-agents.sh \
+./scripts/docker/install-automation-agents.sh \
   --limit automation_agents
 ```
 
@@ -273,7 +274,7 @@ These checks are offline and do not execute an RPM installation:
 .venv/bin/ansible-inventory --graph -i inventory/docker/automation_agents.s390x.example.yml
 .venv/bin/ansible-inventory --graph -i inventory/docker/automation_agents.s390x.range.example.yml
 .venv/bin/ansible-inventory --graph -i inventory/real/hosts.example.yml
-python3 scripts/render-automation-agent-inventory.py \
+python3 scripts/hosts/render-automation-agent-inventory.py \
   inventory/real/automation_agents.example.yml \
   inventory/real/automation_agents.generated.yml --force
 .venv/bin/ansible-inventory --graph -i inventory/real/automation_agents.generated.yml

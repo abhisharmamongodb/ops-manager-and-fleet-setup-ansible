@@ -7,7 +7,7 @@ import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = PROJECT_ROOT / "scripts/render-docker-network-inventory.py"
+SCRIPT_PATH = PROJECT_ROOT / "scripts/docker/render-network-inventory.py"
 SPEC = importlib.util.spec_from_file_location("docker_network_inventory", SCRIPT_PATH)
 assert SPEC is not None and SPEC.loader is not None
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -39,10 +39,10 @@ def test_container_ip_rejects_invalid_address(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_wrapper_and_controller_contract() -> None:
-    wrapper = (PROJECT_ROOT / "scripts/install-docker-network.sh").read_text()
+    wrapper = (PROJECT_ROOT / "scripts/docker/install-ops-manager.sh").read_text()
     compose = (PROJECT_ROOT / "containers/compose.yml").read_text()
     controller = (PROJECT_ROOT / "containers/controller/Dockerfile").read_text()
-    assert "render-docker-network-inventory.py" in wrapper
+    assert "render-network-inventory.py" in wrapper
     assert "appdb_host=$appdb_ip" in wrapper
     assert "ops_manager_host=$ops_manager_ip" in wrapper
     assert "docker exec" not in wrapper

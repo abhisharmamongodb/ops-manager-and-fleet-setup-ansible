@@ -62,7 +62,7 @@ def test_s390x_config_secret_path_is_ignored_and_fixture_has_no_docker_exec() ->
         "containers/compose.s390x.yml",
         "inventory/docker/automation_agents.s390x.example.yml",
         "inventory/docker/automation_agent_config.s390x.example.yml",
-        "scripts/install-automation-agents.sh",
+        "scripts/docker/install-automation-agents.sh",
         "playbooks/automation_agents.yml",
     )
     fixture_text = "\n".join((PROJECT_ROOT / path).read_text() for path in fixture_paths)

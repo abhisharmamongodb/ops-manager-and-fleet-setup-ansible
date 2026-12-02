@@ -33,7 +33,7 @@ if [[ "$1" == "inspect" ]]; then
   exit 0
 fi
 
-if [[ "$1" == "compose" && "$2" == "--profile" && "$3" == "controller" && "$4" == "-f" && "$6" == "run" ]]; then
+if [[ "$1" == "compose" && " $* " == *" --profile controller "* && " $* " == *" run "* ]]; then
   printf '%s\\n' "$@" > "$DOCKER_CAPTURE_PATH"
   exit 0
 fi
@@ -54,7 +54,7 @@ def docker_environment(tmp_path: Path, **overrides: str) -> dict[str, str]:
 
 def test_network_renderer_writes_ip_inventory_with_paramiko_credentials(tmp_path: Path) -> None:
     output = tmp_path / "hosts.network.generated.yml"
-    renderer = PROJECT_ROOT / "scripts/render-docker-network-inventory.py"
+    renderer = PROJECT_ROOT / "scripts/docker/render-network-inventory.py"
 
     result = subprocess.run(
         [str(renderer), str(output), "--print-addresses"],
@@ -81,7 +81,7 @@ def test_network_renderer_writes_ip_inventory_with_paramiko_credentials(tmp_path
 
 
 def test_network_renderer_rejects_missing_or_malformed_service_ips(tmp_path: Path) -> None:
-    renderer = PROJECT_ROOT / "scripts/render-docker-network-inventory.py"
+    renderer = PROJECT_ROOT / "scripts/docker/render-network-inventory.py"
     missing = subprocess.run(
         [str(renderer), str(tmp_path / "missing.yml")],
         cwd=PROJECT_ROOT,
@@ -117,7 +117,7 @@ def test_network_renderer_rejects_missing_or_malformed_service_ips(tmp_path: Pat
 
 def test_network_renderer_refuses_overwrite_without_force(tmp_path: Path) -> None:
     output = tmp_path / "hosts.network.generated.yml"
-    renderer = PROJECT_ROOT / "scripts/render-docker-network-inventory.py"
+    renderer = PROJECT_ROOT / "scripts/docker/render-network-inventory.py"
     environment = docker_environment(tmp_path)
 
     initial = subprocess.run([str(renderer), str(output)], cwd=PROJECT_ROOT, env=environment, capture_output=True, text=True, check=False)
@@ -136,7 +136,7 @@ def test_network_wrapper_renders_then_runs_attached_controller_with_ip_overrides
     capture_path = tmp_path / "docker-arguments.txt"
 
     result = subprocess.run(
-        [str(project_root / "scripts/install-docker-network.sh"), "--limit", "ops_manager", "-e", "custom=value with spaces"],
+        [str(project_root / "scripts/docker/install-ops-manager.sh"), "--limit", "ops_manager", "-e", "custom=value with spaces", ""],
         cwd=project_root.parent,
         env=docker_environment(tmp_path / "docker", DOCKER_CAPTURE_PATH=str(capture_path)),
         capture_output=True,
@@ -149,17 +149,44 @@ def test_network_wrapper_renders_then_runs_attached_controller_with_ip_overrides
     assert capture_path.read_text().splitlines() == [
         "compose", "--profile", "controller", "-f", str(project_root / "containers/compose.yml"),
         "run", "--rm", "--no-deps", "controller", "env", "ANSIBLE_PLAYBOOK=/opt/venv/bin/ansible-playbook",
-        "/workspace/scripts/install.sh", "/workspace/inventory/docker/hosts.network.generated.yml", "-e",
+        "/workspace/scripts/hosts/install-ops-manager.sh", "/workspace/inventory/docker/hosts.network.generated.yml", "-e",
         "appdb_host=172.29.0.2", "-e", "ops_manager_host=172.29.0.3", "--limit", "ops_manager", "-e",
-        "custom=value with spaces",
+        "custom=value with spaces", "",
+    ]
+
+
+def test_automation_agent_wrapper_runs_overlay_controller_and_forwards_arguments(tmp_path: Path) -> None:
+    project_root = tmp_path / "project"
+    shutil.copytree(PROJECT_ROOT, project_root, ignore=shutil.ignore_patterns(".venv", "__pycache__", ".pytest_cache"))
+    manifest = project_root / "inventory/docker/automation_agent_config.s390x.yml"
+    manifest.write_text("---\nmmsGroupId: group\nmmsApiKey: key\nmmsBaseUrl: https://example.invalid\n")
+    capture_path = tmp_path / "docker-arguments.txt"
+
+    result = subprocess.run(
+        [str(project_root / "scripts/docker/install-automation-agents.sh"), "--limit", "automation_agents", ""],
+        cwd=project_root.parent,
+        env=docker_environment(tmp_path / "docker", DOCKER_CAPTURE_PATH=str(capture_path)),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert capture_path.read_text().splitlines() == [
+        "compose", "--profile", "controller", "-f", str(project_root / "containers/compose.yml"),
+        "-f", str(project_root / "containers/compose.s390x.yml"), "run", "--rm", "--no-deps",
+        "controller", "env", "ANSIBLE_PLAYBOOK=/opt/venv/bin/ansible-playbook",
+        "/workspace/scripts/hosts/install-automation-agents.sh",
+        "/workspace/inventory/docker/automation_agents.s390x.range.example.yml",
+        "/workspace/inventory/docker/automation_agent_config.s390x.yml", "--limit", "automation_agents", "",
     ]
 
 
 def test_controller_compose_and_wrapper_keep_network_only_ssh_contract() -> None:
     compose = (PROJECT_ROOT / "containers/compose.yml").read_text()
     dockerfile = (PROJECT_ROOT / "containers/controller/Dockerfile").read_text()
-    renderer = (PROJECT_ROOT / "scripts/render-docker-network-inventory.py").read_text()
-    wrapper = (PROJECT_ROOT / "scripts/install-docker-network.sh").read_text()
+    renderer = (PROJECT_ROOT / "scripts/docker/render-network-inventory.py").read_text()
+    wrapper = (PROJECT_ROOT / "scripts/docker/install-ops-manager.sh").read_text()
 
     assert "controller:" in compose
     assert "profiles: [controller]" in compose
@@ -173,4 +200,4 @@ def test_controller_compose_and_wrapper_keep_network_only_ssh_contract() -> None
     assert "docker exec" not in wrapper
     assert "ansible_connection: local" not in compose + dockerfile + wrapper
     assert "run --rm --no-deps" in wrapper
-    assert "/workspace/scripts/install.sh" in wrapper
+    assert "/workspace/scripts/hosts/install-ops-manager.sh" in wrapper

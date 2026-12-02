@@ -15,10 +15,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def test_required_project_paths_exist() -> None:
     required_paths = (
         "ansible.cfg", ".gitignore", "README.md", "requirements.txt",
-        "requirements-dev.txt", "scripts/start-docker.sh",
-        "scripts/install.sh", "scripts/render-automation-agent-inventory.py",
-        "scripts/render-docker-network-inventory.py", "scripts/install-docker-network.sh",
+        "requirements-dev.txt",
+        "scripts/docker/start.sh", "scripts/docker/install-ops-manager.sh",
+        "scripts/docker/install-automation-agents.sh", "scripts/docker/render-network-inventory.py",
+        "scripts/hosts/install-ops-manager.sh", "scripts/hosts/install-automation-agents.sh",
+        "scripts/hosts/render-automation-agent-inventory.py",
+        "scripts/start-docker.sh", "scripts/install.sh", "scripts/install-docker-network.sh",
         "scripts/install-automation-agents.sh", "scripts/install-docker-automation-agents.sh",
+        "scripts/render-docker-network-inventory.py", "scripts/render-automation-agent-inventory.py",
         "containers/compose.yml",
         "containers/rhel9/Dockerfile", "containers/rhel9/entrypoint.sh",
         "containers/controller/Dockerfile",
@@ -118,8 +122,13 @@ def test_real_group_vars_provide_service_contract_without_docker_ssh_defaults() 
 
 def test_runtime_wrappers_are_executable_and_do_not_use_docker_exec() -> None:
     for relative_path in (
+        "scripts/docker/start.sh", "scripts/docker/install-ops-manager.sh",
+        "scripts/docker/install-automation-agents.sh", "scripts/docker/render-network-inventory.py",
+        "scripts/hosts/install-ops-manager.sh", "scripts/hosts/install-automation-agents.sh",
+        "scripts/hosts/render-automation-agent-inventory.py",
         "scripts/start-docker.sh", "scripts/install.sh", "scripts/install-docker-network.sh",
-        "scripts/install-automation-agents.sh", "scripts/render-docker-network-inventory.py",
+        "scripts/install-automation-agents.sh", "scripts/install-docker-automation-agents.sh",
+        "scripts/render-docker-network-inventory.py", "scripts/render-automation-agent-inventory.py",
     ):
         wrapper = PROJECT_ROOT / relative_path
         assert wrapper.stat().st_mode & stat.S_IXUSR
@@ -127,7 +136,7 @@ def test_runtime_wrappers_are_executable_and_do_not_use_docker_exec() -> None:
 
 
 def test_docker_wrapper_starts_published_fixture_without_key_preparation() -> None:
-    wrapper = (PROJECT_ROOT / "scripts/start-docker.sh").read_text()
+    wrapper = (PROJECT_ROOT / "scripts/docker/start.sh").read_text()
     assert "prepare.sh" not in wrapper
     assert "docker compose" in wrapper
     assert "containers/compose.yml" in wrapper
@@ -223,7 +232,7 @@ def test_install_wrapper_invokes_shared_playbook_and_forwards_arguments(tmp_path
     environment = os.environ | {"CAPTURE_PATH": str(capture_path)}
     result = subprocess.run(
         [
-            str(project_root / "scripts/install.sh"),
+            str(project_root / "scripts/hosts/install-ops-manager.sh"),
             "inventory/docker/hosts.yml",
             "-e",
             "ops_manager_properties={key: 'value with spaces'}",
@@ -251,8 +260,8 @@ def test_install_wrapper_invokes_shared_playbook_and_forwards_arguments(tmp_path
     ]
 
 
-def test_install_wrapper_content_targets_supplied_inventory_and_shared_playbook() -> None:
-    wrapper = (PROJECT_ROOT / "scripts/install.sh").read_text()
+def test_host_install_wrapper_content_targets_supplied_inventory_and_shared_playbook() -> None:
+    wrapper = (PROJECT_ROOT / "scripts/hosts/install-ops-manager.sh").read_text()
     assert 'exec "$ansible_playbook" -i "$inventory_path"' in wrapper
     assert '"$root_dir/playbooks/ops_manager.yml" "${@:2}"' in wrapper
 
@@ -332,7 +341,7 @@ def test_automation_agent_wrapper_requires_manifest_and_forwards_arguments(tmp_p
     manifest.write_text("---\nmmsGroupId: group\nmmsApiKey: key\nmmsBaseUrl: https://example.invalid\n")
     capture_path = project_root / "arguments.txt"
     result = subprocess.run(
-        [str(project_root / "scripts/install-automation-agents.sh"), str(inventory), str(manifest), "--limit", "192.0.2.1"],
+        [str(project_root / "scripts/hosts/install-automation-agents.sh"), str(inventory), str(manifest), "--limit", "192.0.2.1", ""],
         cwd=project_root.parent,
         env=os.environ | {"CAPTURE_PATH": str(capture_path)},
         capture_output=True,
@@ -342,12 +351,12 @@ def test_automation_agent_wrapper_requires_manifest_and_forwards_arguments(tmp_p
     assert result.returncode == 0, result.stderr
     assert capture_path.read_text().splitlines() == [
         "-i", str(inventory), str(project_root / "playbooks/automation_agents.yml"),
-        "-e", f"automation_agent_config_file={manifest}", "--limit", "192.0.2.1",
+        "-e", f"automation_agent_config_file={manifest}", "--limit", "192.0.2.1", "",
     ]
 
 
 def test_renderer_expands_100_hosts_and_rejects_incomplete_architecture_maps(tmp_path: Path) -> None:
-    renderer = PROJECT_ROOT / "scripts/render-automation-agent-inventory.py"
+    renderer = PROJECT_ROOT / "scripts/hosts/render-automation-agent-inventory.py"
     config = tmp_path / "range.yml"
     output = tmp_path / "inventory.yml"
     config.write_text(
@@ -420,7 +429,7 @@ def test_ops_manager_http_port_contract_manages_vendor_config_in_place() -> None
     compose = (PROJECT_ROOT / "containers/compose.yml").read_text()
     docker_vars = (PROJECT_ROOT / "inventory/docker/group_vars/all.yml").read_text()
     real_vars = (PROJECT_ROOT / "inventory/real/group_vars/all.yml").read_text()
-    renderer = (PROJECT_ROOT / "scripts/render-docker-network-inventory.py").read_text()
+    renderer = (PROJECT_ROOT / "scripts/docker/render-network-inventory.py").read_text()
     readme, comparison = (PROJECT_ROOT / "README.md").read_text().split(
         "## Comparison With Karl Denby's `mongo-infra-docker`", maxsplit=1
     )
@@ -465,10 +474,10 @@ def test_project_owned_implementation_has_no_key_generation_or_docker_exec_short
         "containers/rhel9/Dockerfile",
         "containers/rhel9/entrypoint.sh",
         "inventory/docker/group_vars/all.yml",
-        "scripts/start-docker.sh",
-        "scripts/install.sh",
-        "scripts/install-docker-network.sh",
-        "scripts/render-docker-network-inventory.py",
+        "scripts/docker/start.sh",
+        "scripts/docker/install-ops-manager.sh",
+        "scripts/docker/render-network-inventory.py",
+        "scripts/hosts/install-ops-manager.sh",
     )
     forbidden_references = (
         ".local/ssh",
