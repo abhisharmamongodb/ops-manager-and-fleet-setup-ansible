@@ -3,12 +3,13 @@ ops_manager_rpm_source: https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mm
 ops_manager_gpg_key_url: https://pgp.mongodb.com/opsmanager-9.0.asc
 ops_manager_rpm_staging_path: /var/tmp/mongodb-mms.rpm
 ops_manager_config_path: /opt/mongodb/mms/conf/conf-mms.properties
+ops_manager_mms_config_path: /opt/mongodb/mms/conf/mms.conf
 ops_manager_service_name: mongodb-mms
 ops_manager_service_user: mongodb-mms
 appdb_host: appdb
 appdb_port: 27017
 ops_manager_host: ops-manager
-ops_manager_http_port: 8080
+ops_manager_http_port: 8081
 ops_manager_https_port: 8443
 ops_manager_central_url: "http://{{ ops_manager_host }}:{{ ops_manager_http_port }}"
 ops_manager_default_properties:

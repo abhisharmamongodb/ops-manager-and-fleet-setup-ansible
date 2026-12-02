@@ -10,7 +10,7 @@ appdb_host: 192.0.2.10
 appdb_port: 27017
 # ops_manager_host is the address clients use to reach Ops Manager.
 ops_manager_host: 198.51.100.20
-ops_manager_http_port: 8080
+ops_manager_http_port: 8081
 ops_manager_https_port: 8443
 
 # Set the MongoDB AppDB source to an absolute controller path or HTTPS URL and

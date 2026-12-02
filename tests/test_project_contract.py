@@ -193,9 +193,10 @@ def test_unprivileged_systemd_fixture_preserves_ports_and_runtime_settings() -> 
     compose = (PROJECT_ROOT / "containers/compose.yml").read_text()
     for value in (
         '"2222:22"', '"2223:22"', '"27017:27017"',
-        '"8080:8080"', '"8443:8443"', "om_fixture:",
+        '"8081:8081"', '"8443:8443"', "om_fixture:",
     ):
         assert value in compose
+    assert '"8080:8080"' not in compose
     assert compose.count("platform: linux/amd64") == 2
     assert compose.count("cgroup: host") == 2
     assert compose.count("- /sys/fs/cgroup:/sys/fs/cgroup:rw") == 2
@@ -410,6 +411,37 @@ def test_ops_manager_uses_default_rpm_without_checksum_enforcement() -> None:
         assert variable_name in appdb_tasks + automation_agent_tasks
     assert "automation_agent_artifact.checksum" not in automation_agent_tasks
     assert "checksum:" not in automation_agent_tasks
+
+
+def test_ops_manager_http_port_contract_manages_vendor_config_in_place() -> None:
+    defaults = (PROJECT_ROOT / "roles/ops_manager/defaults/main.yml").read_text()
+    tasks = (PROJECT_ROOT / "roles/ops_manager/tasks/main.yml").read_text()
+    handlers = (PROJECT_ROOT / "roles/ops_manager/handlers/main.yml").read_text()
+    compose = (PROJECT_ROOT / "containers/compose.yml").read_text()
+    docker_vars = (PROJECT_ROOT / "inventory/docker/group_vars/all.yml").read_text()
+    real_vars = (PROJECT_ROOT / "inventory/real/group_vars/all.yml").read_text()
+    renderer = (PROJECT_ROOT / "scripts/render-docker-network-inventory.py").read_text()
+    readme, comparison = (PROJECT_ROOT / "README.md").read_text().split(
+        "## Comparison With Karl Denby's `mongo-infra-docker`", maxsplit=1
+    )
+
+    assert "ops_manager_http_port: 8081" in defaults
+    assert "ops_manager_mms_config_path: /opt/mongodb/mms/conf/mms.conf" in defaults
+    assert 'ops_manager_central_url: "http://{{ ops_manager_host }}:{{ ops_manager_http_port }}"' in defaults
+    assert all("ops_manager_http_port: 8081" in content for content in (docker_vars, real_vars, renderer))
+    assert '"8081:8081"' in compose
+    assert '"8080:8080"' not in compose
+    assert "ansible.builtin.lineinfile:" in tasks
+    assert 'path: "{{ ops_manager_mms_config_path }}"' in tasks
+    assert "regexp: '^BASE_PORT='" in tasks
+    assert 'line: "BASE_PORT={{ ops_manager_http_port }}"' in tasks
+    assert tasks.index("Install the Ops Manager RPM") < tasks.index("Configure the Ops Manager HTTP port") < tasks.index("Enable and start Ops Manager") < tasks.index("Apply pending Ops Manager configuration changes") < tasks.index("Poll the Ops Manager HTTP endpoint")
+    assert "notify: Restart Ops Manager" in tasks
+    assert "Restart Ops Manager" in handlers
+    assert 'url: "http://127.0.0.1:{{ ops_manager_http_port }}/"' in tasks
+    assert "status_code: [200, 302, 303, 401, 403]" in tasks
+    assert "8080" not in "\n".join((defaults, tasks, compose, docker_vars, real_vars, renderer, readme))
+    assert "publishes `8080`/`8443`" in comparison
 
 
 @pytest.mark.parametrize(

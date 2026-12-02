@@ -21,9 +21,11 @@ def test_render_inventory_uses_internal_addresses_and_ssh_port() -> None:
     assert "ansible_port: 22" in rendered
     assert "appdb_host: 172.30.0.2" in rendered
     assert "ops_manager_host: 172.30.0.3" in rendered
+    assert "ops_manager_http_port: 8081" in rendered
     assert "127.0.0.1" not in rendered
     assert "2222" not in rendered
     assert "2223" not in rendered
+    assert "8080" not in rendered
 
 
 def test_container_ip_rejects_invalid_address(monkeypatch: pytest.MonkeyPatch) -> None:

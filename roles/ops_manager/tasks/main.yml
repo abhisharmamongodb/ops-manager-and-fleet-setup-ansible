@@ -57,6 +57,13 @@
     mode: '0640'
   notify: Restart Ops Manager
 
+- name: Configure the Ops Manager HTTP port
+  ansible.builtin.lineinfile:
+    path: "{{ ops_manager_mms_config_path }}"
+    regexp: '^BASE_PORT='
+    line: "BASE_PORT={{ ops_manager_http_port }}"
+  notify: Restart Ops Manager
+
 - name: Enable and start Ops Manager
   ansible.builtin.systemd_service:
     name: "{{ ops_manager_service_name }}"

@@ -90,7 +90,7 @@ nc -vz 127.0.0.1 2223
   -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
 
 docker compose -f containers/compose.yml ps
-curl -i http://127.0.0.1:8080/
+curl -i http://127.0.0.1:8081/
 ```
 
 The expected HTTP response is normally a redirect to the login/setup page.
@@ -106,7 +106,9 @@ Start the fixture:
 ./scripts/start-docker.sh
 ```
 
-The wrapper validates the Compose configuration and starts UBI 9 amd64 systemd/SSH targets without `privileged: true`. Compose supplies the host cgroup namespace, cgroup mount, `/run` tmpfs mounts, and systemd stop signal. Docker Desktop may emulate amd64 on Apple Silicon. AppDB SSH is published at `127.0.0.1:2222`; Ops Manager SSH is published at `127.0.0.1:2223`. Ops Manager HTTP and HTTPS are published at host ports `8080` and `8443`.
+The wrapper validates the Compose configuration and starts UBI 9 amd64 systemd/SSH targets without `privileged: true`. Compose supplies the host cgroup namespace, cgroup mount, `/run` tmpfs mounts, and systemd stop signal. Docker Desktop may emulate amd64 on Apple Silicon. AppDB SSH is published at `127.0.0.1:2222`; Ops Manager SSH is published at `127.0.0.1:2223`. Ops Manager HTTP and HTTPS are published at host ports `8081` and `8443`.
+
+The Ops Manager role manages `BASE_PORT=8081` in `/opt/mongodb/mms/conf/mms.conf`; its Ansible health check runs on the target at `http://127.0.0.1:8081/`.
 
 Docker authentication is the public fixture-only credential `ansible` / `ansible`; it is not secure and must never be used for real hosts. The Docker inventory uses Ansible's built-in Paramiko connection plugin. Verify SSH and the Ansible connection before an RPM installation:
 
@@ -128,7 +130,7 @@ Install with the shared wrapper. Additional options, including the MongoDB AppDB
 Verify the HTTP endpoint and repeat the same installation command to check idempotence:
 
 ```bash
-curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8081/
 ```
 
 The response may be a redirect or an authentication response before first-user setup. First-user browser setup remains a manual step.
@@ -156,7 +158,7 @@ Use this Docker Desktop-compatible path when the host cannot route directly to D
 The controller has no published ports and no Docker socket. It runs the existing SSH playbook rather than using a container-shell shortcut or an Ansible local connection.
 
 ```bash
-curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8081/
 ```
 
 An RPM stored outside this repository may need an additional read-only controller bind mount to be usable as a controller-local source. Otherwise, use the existing HTTPS source contract. Do not invent a checksum or download artifacts during setup.

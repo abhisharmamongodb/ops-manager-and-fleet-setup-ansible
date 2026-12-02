@@ -9,7 +9,7 @@ ansible_python_interpreter: /usr/bin/python3
 appdb_host: appdb
 appdb_port: 27017
 ops_manager_host: ops-manager
-ops_manager_http_port: 8080
+ops_manager_http_port: 8081
 ops_manager_https_port: 8443
 artifact_download_timeout: 300
 service_start_timeout: 180

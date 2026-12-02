@@ -64,7 +64,7 @@ all:
     appdb_host: {appdb_ip}
     appdb_port: 27017
     ops_manager_host: {ops_manager_ip}
-    ops_manager_http_port: 8080
+    ops_manager_http_port: 8081
     ops_manager_https_port: 8443
   children:
     appdb:
