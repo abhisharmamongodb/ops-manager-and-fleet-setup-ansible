@@ -44,21 +44,20 @@ docker info --format '{{.ServerVersion}}'
 docker context show
 ```
 
-## Artifact Variables And Checksums
+## Artifact Sources And Checksums
 
 The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS URL with a checksum exactly `sha256:` followed by 64 hexadecimal characters. Automation Agent artifacts require only an absolute controller-local RPM path or HTTPS URL; they are downloaded without checksum enforcement.
 
 Ops Manager defaults to `https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mms-9.0.2.532.20261110T1952Z.x86_64.rpm` and does not enforce a checksum. To use a local Ops Manager RPM instead, pass `-e "ops_manager_rpm_source=/absolute/path/mongodb-mms.rpm"`; no checksum is needed.
 
-```bash
-export MONGODB_RPM='https://repo.mongodb.com/yum/redhat/8/mongodb-enterprise/9.0/x86_64/RPMS/mongodb-enterprise-server-9.0.2-1.el8.x86_64.rpm'
-export MONGODB_SHA256='sha256:fd83d68f9bddf27244d57565b49035095e3291f87e259ffa4dd4d15e027c16a0'
-```
-
-These are the public AppDB artifact values used by the verified local run. If
-you use a different artifact, replace both values with its real SHA-256 digest.
-The Ops Manager RPM defaults to the URL in the role defaults and requires no
-source or checksum override.
+The verified AppDB source and its exact SHA-256 digest are configured in both
+`inventory/docker/group_vars/all.yml` and `inventory/real/group_vars/all.yml`.
+Replace both values together when using a different artifact: use an absolute
+controller-local RPM path or HTTPS URL and the artifact's exact `sha256:`
+digest. The generated Docker network inventory remains address-focused; Ansible
+loads these group variables from the inventory directory. The Ops Manager RPM
+defaults to the URL in the role defaults and requires no source or checksum
+override.
 
 ## Complete Local Docker Run
 
@@ -81,9 +80,7 @@ nc -vz 127.0.0.1 2222
 nc -vz 127.0.0.1 2223
 .venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
 
-./scripts/docker/install-ops-manager.sh \
-  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
-  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+./scripts/docker/install-ops-manager.sh
 
 docker compose -f containers/compose.yml ps
 curl -i http://127.0.0.1:8081/
@@ -120,12 +117,10 @@ nc -vz 127.0.0.1 2223
 .venv/bin/ansible-playbook -i inventory/docker/hosts.yml playbooks/ping.yml
 ```
 
-Install directly from the operator machine with the host wrapper. Additional options, including the MongoDB AppDB artifact arguments, are forwarded unchanged to Ansible:
+Install directly from the operator machine with the host wrapper. Additional options are forwarded unchanged to Ansible:
 
 ```bash
-./scripts/hosts/install-ops-manager.sh inventory/docker/hosts.yml \
-  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
-  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+./scripts/hosts/install-ops-manager.sh inventory/docker/hosts.yml
 ```
 
 Verify the HTTP endpoint and repeat the same installation command to check idempotence:
@@ -151,9 +146,7 @@ Use this Docker Desktop-compatible path when the host cannot route directly to D
 
 ```bash
 ./scripts/docker/start.sh
-./scripts/docker/install-ops-manager.sh \
-  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
-  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+./scripts/docker/install-ops-manager.sh
 ```
 
 The controller has no published ports and no Docker socket. It runs the existing SSH playbook rather than using a container-shell shortcut or an Ansible local connection.
@@ -174,14 +167,12 @@ cp inventory/real/hosts.example.yml inventory/real/hosts.yml
 
 Real VM defaults are centralized in `inventory/real/group_vars/all.yml`: Paramiko connection, shared `ansible_user`, shared `ansible_password`, and `ansible_paramiko_look_for_keys: false`. The tracked password is only the non-secret `replace-with-ssh-password` placeholder. Store real passwords only in the ignored inventory or protected Ansible Vault storage. Add `ansible_user`, `ansible_password`, or other host variables directly under an individual host when one IP needs an override. Real examples require neither private keys nor an OpenSSH configuration file. Host-key checking stays enabled by default for real VMs.
 
-In `inventory/real/group_vars/all.yml`, set `appdb_host` to an address reachable from the Ops Manager VM and set `ops_manager_host` to the address clients use to reach Ops Manager. Set the MongoDB AppDB artifact source and checksum there or pass the same `-e` values used in the Docker workflow. Ops Manager uses the default URL above unless an optional local `ops_manager_rpm_source` override is passed without a checksum.
+In `inventory/real/group_vars/all.yml`, set `appdb_host` to an address reachable from the Ops Manager VM and set `ops_manager_host` to the address clients use to reach Ops Manager. Replace both AppDB artifact values together when using a different absolute controller-local RPM path or HTTPS URL and its exact `sha256:` digest. Ops Manager uses the default URL above unless an optional local `ops_manager_rpm_source` override is passed without a checksum.
 
 Run the same playbook through native SSH:
 
 ```bash
-./scripts/hosts/install-ops-manager.sh inventory/real/hosts.yml \
-  -e "mongodb_enterprise_rpm_source=$MONGODB_RPM" \
-  -e "mongodb_enterprise_rpm_checksum=$MONGODB_SHA256"
+./scripts/hosts/install-ops-manager.sh inventory/real/hosts.yml
 ```
 
 No container-shell shortcut is used: all package, service, configuration, readiness, and health work runs through Ansible's SSH connection to each target. First-user browser setup remains manual.

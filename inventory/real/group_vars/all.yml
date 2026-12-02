@@ -13,10 +13,10 @@ ops_manager_host: 198.51.100.20
 ops_manager_http_port: 8081
 ops_manager_https_port: 8443
 
-# Set the MongoDB AppDB source to an absolute controller path or HTTPS URL and
-# its checksum to the operator-supplied sha256:<64 hexadecimal characters> value.
-mongodb_enterprise_rpm_source: ""
-mongodb_enterprise_rpm_checksum: ""
+# Set the MongoDB AppDB source to an absolute controller-local path or HTTPS
+# URL and its checksum to the exact sha256:<64 hexadecimal characters> value.
+mongodb_enterprise_rpm_source: https://repo.mongodb.com/yum/redhat/8/mongodb-enterprise/9.0/x86_64/RPMS/mongodb-enterprise-server-9.0.2-1.el8.x86_64.rpm
+mongodb_enterprise_rpm_checksum: sha256:fd83d68f9bddf27244d57565b49035095e3291f87e259ffa4dd4d15e027c16a0
 
 artifact_download_timeout: 300
 service_start_timeout: 180
