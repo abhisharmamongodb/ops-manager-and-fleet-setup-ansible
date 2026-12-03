@@ -1,0 +1,23 @@
+---
+# Every inventory in inventory/aws connects to EC2 RHEL 9 instances as
+# ec2-user with the om-setup key pair. The pem lives in the gitignored
+# keys/aws folder at the repository root, and ec2-user has passwordless sudo.
+ansible_connection: paramiko
+ansible_user: ec2-user
+ansible_ssh_private_key_file: "{{ inventory_dir }}/../../keys/aws/OmSetupKeyPair-eu-central-1.pem"
+# Fresh instances bring new host keys and EC2 reuses addresses, so Paramiko
+# neither reads nor records ~/.ssh/known_hosts for these hosts.
+ansible_paramiko_host_key_checking: false
+ansible_python_interpreter: /usr/bin/python3
+
+# appdb_host and ops_manager_host are per-deployment addresses; set them in
+# hosts.yml next to the instance addresses.
+appdb_port: 27017
+ops_manager_http_port: 8081
+ops_manager_https_port: 8443
+
+mongodb_enterprise_rpm_source: https://repo.mongodb.com/yum/redhat/8/mongodb-enterprise/9.0/x86_64/RPMS/mongodb-enterprise-server-9.0.2-1.el8.x86_64.rpm
+mongodb_enterprise_rpm_checksum: sha256:fd83d68f9bddf27244d57565b49035095e3291f87e259ffa4dd4d15e027c16a0
+
+artifact_download_timeout: 300
+service_start_timeout: 180

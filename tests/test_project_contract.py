@@ -316,6 +316,7 @@ def test_automation_agent_role_and_playbook_keep_the_ssh_only_contract() -> None
         "ansible.builtin.get_url:", "ansible.builtin.copy:", "no_log: true",
         "mongodb-mms-automation-agent.service", "mode: '0600'", "flush_handlers",
         "ActiveState", "s390x requires an official Automation Agent artifact source.",
+        "disable_gpg_check: \"{{ not (automation_agent_artifact.gpg_check | default(true) | bool) }}\"",
     )
     assert all(value in role_contract for value in required_role_values)
     assert "hosts: automation_agents" in playbook
@@ -444,7 +445,7 @@ def test_ops_manager_http_port_contract_manages_vendor_config_in_place() -> None
     assert 'path: "{{ ops_manager_mms_config_path }}"' in tasks
     assert "regexp: '^BASE_PORT='" in tasks
     assert 'line: "BASE_PORT={{ ops_manager_http_port }}"' in tasks
-    assert tasks.index("Install the Ops Manager RPM") < tasks.index("Configure the Ops Manager HTTP port") < tasks.index("Enable and start Ops Manager") < tasks.index("Apply pending Ops Manager configuration changes") < tasks.index("Poll the Ops Manager HTTP endpoint")
+    assert tasks.index("Install the Ops Manager RPM") < tasks.index("Configure the Ops Manager HTTP port") < tasks.index("Apply pending Ops Manager configuration changes") < tasks.index("Enable and start Ops Manager") < tasks.index("Poll the Ops Manager HTTP endpoint")
     assert "notify: Restart Ops Manager" in tasks
     assert "Restart Ops Manager" in handlers
     assert 'url: "http://127.0.0.1:{{ ops_manager_http_port }}/"' in tasks

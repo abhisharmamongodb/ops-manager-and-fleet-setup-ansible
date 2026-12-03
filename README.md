@@ -1,6 +1,6 @@
 # Isolated Ops Manager Ansible Fixture
 
-This independently authored Ansible project installs a standalone MongoDB AppDB from an RPM artifact supplied by the operator and MongoDB Ops Manager from its default RPM URL. The same SSH-based playbook supports either disposable RHEL 9 Docker targets or operator-provided RHEL 9 VMs.
+This independently authored Ansible project installs a standalone MongoDB AppDB from an RPM artifact supplied by the operator and MongoDB Ops Manager from its default RPM URL. The same SSH-based playbook supports either disposable RHEL 9 Docker targets or operator-provided RHEL 9 VMs, including AWS EC2 instances.
 
 ## Scope And Non-Goals
 
@@ -13,6 +13,8 @@ MongoDB AppDB and Automation Agent RPMs, credentials, certificates, and all gene
 - `containers/`: UBI 9 systemd/SSH Docker fixture using an unprivileged systemd setup.
 - `inventory/docker/`: native SSH inventory for the published Docker SSH ports.
 - `inventory/real/`: an editable, ignored real-VM inventory derived from the tracked example.
+- `inventory/aws/`: tracked examples and key-based SSH settings for RHEL 9 EC2 instances; the filled-in copies are ignored.
+- `keys/`: ignored location for SSH private keys, such as the EC2 key pair's `keys/aws/*.pem`.
 - `playbooks/`: SSH ping and dependency-ordered installation playbooks.
 - `roles/`: RHEL baseline, AppDB, and Ops Manager roles using built-in Ansible modules.
 - `scripts/docker/`: controller-backed Docker workflows: `start.sh`, `install-ops-manager.sh`, `install-automation-agents.sh`, and `render-network-inventory.py`.
@@ -46,7 +48,7 @@ docker context show
 
 ## Artifact Sources And Checksums
 
-The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS URL with a checksum exactly `sha256:` followed by 64 hexadecimal characters. Automation Agent artifacts require only an absolute controller-local RPM path or HTTPS URL; they are downloaded without checksum enforcement.
+The MongoDB AppDB role requires an absolute controller-local RPM path or HTTPS URL with a checksum exactly `sha256:` followed by 64 hexadecimal characters. Automation Agent artifacts require only an absolute controller-local RPM path or HTTP(S) URL; they are downloaded without checksum enforcement.
 
 Ops Manager defaults to `https://downloads.mongodb.com/on-prem-mms/rpm/mongodb-mms-9.0.2.532.20261110T1952Z.x86_64.rpm` and does not enforce a checksum. To use a local Ops Manager RPM instead, pass `-e "ops_manager_rpm_source=/absolute/path/mongodb-mms.rpm"`; no checksum is needed.
 
@@ -177,6 +179,109 @@ Run the same playbook through native SSH:
 
 No container-shell shortcut is used: all package, service, configuration, readiness, and health work runs through Ansible's SSH connection to each target. First-user browser setup remains manual.
 
+## AWS EC2 Workflow
+
+`inventory/aws/` runs the same playbooks against RHEL 9 EC2 instances. Ansible runs on the operator machine through the `scripts/hosts/` wrappers and connects over SSH as `ec2-user` with a key pair; no controller container is involved.
+
+### Prerequisites
+
+The AWS infrastructure is created outside this project and must exist first:
+
+- **Instances**: RHEL 9 x86_64 instances in one VPC subnet, each with a public IP: one AppDB host with at least 4 GB of memory (for example `t3a.medium`), one Ops Manager host with at least 8 GB (for example `r7a.medium`), and any number of Automation Agent hosts. Give each a root volume of at least 20 GB; the RHEL AMI defaults to 10 GB.
+- **Key pair**: the instances are launched with an EC2 key pair whose private key is saved, mode `0600`, at `keys/aws/OmSetupKeyPair-eu-central-1.pem`. The `keys/` directory is ignored by Git. `inventory/aws/group_vars/all.yml` points `ansible_ssh_private_key_file` at this path.
+- **Security group**: allows SSH (`22`) and Ops Manager HTTP (`8081`) from the operator machine, and all traffic between instances inside the VPC.
+
+Instances reach each other only by **private IP**. A security group that allows the VPC range does not allow one instance to reach another instance's public IP, so AppDB, `mmsBaseUrl`, and the agent RPM URL below all use private addresses. The operator machine uses the public addresses.
+
+`inventory/aws/group_vars/all.yml` connects with Paramiko as `ec2-user`, which has passwordless sudo on RHEL AMIs. It disables host-key checking because new instances present new host keys and EC2 reuses addresses.
+
+### 1. Inventory And SSH Check
+
+Create the ignored inventory from the example:
+
+```bash
+cp inventory/aws/hosts.example.yml inventory/aws/hosts.yml
+```
+
+In `inventory/aws/hosts.yml`, set:
+
+- `ansible_host` for `appdb_ec2` and `ops_manager_ec2` to each instance's **public** IP, which Ansible connects to;
+- `appdb_host` to the AppDB **private** IP, which Ops Manager connects to;
+- `ops_manager_host` to the Ops Manager **public** IP, which becomes `mms.centralUrl`, the address a browser uses.
+
+Wait for SSH on freshly launched instances, then run the ping playbook:
+
+```bash
+.venv/bin/ansible -i inventory/aws/hosts.yml om_targets \
+  -m ansible.builtin.wait_for_connection -a 'timeout=420 sleep=10'
+.venv/bin/ansible-playbook -i inventory/aws/hosts.yml playbooks/ping.yml
+```
+
+### 2. Install AppDB And Ops Manager
+
+```bash
+./scripts/hosts/install-ops-manager.sh inventory/aws/hosts.yml
+curl -i http://<ops-manager-public-ip>:8081/
+```
+
+The expected response is a `303` redirect to `/account/login`. The first run takes several minutes: baseline packages, both RPM downloads, and Ops Manager's first-start migrations. If the readiness poll times out on a small instance, rerun with `-e service_start_timeout=600` appended. Run the same command again to verify idempotence.
+
+### 3. Manual Ops Manager Setup
+
+Open `http://<ops-manager-public-ip>:8081/` in a browser. Create the first user, the project, and the Automation Agent API key. As in the other workflows, this repository never automates those steps.
+
+### 4. Install Automation Agents
+
+Create the ignored agent inventory and credential manifest. Keep the manifest private: it contains the API key.
+
+```bash
+cp inventory/aws/automation_agents.example.yml inventory/aws/automation_agents.yml
+cp inventory/aws/automation_agent_config.example.yml inventory/aws/automation_agent_config.yml
+chmod 600 inventory/aws/automation_agent_config.yml
+```
+
+In `inventory/aws/automation_agents.yml`:
+
+- list one host per agent instance, with its **public** IP as `ansible_host` and `agent_architecture` set to `x86_64` or `aarch64`;
+- replace `10.0.1.20` in the artifact `source` URLs with the Ops Manager **private** IP.
+
+In `inventory/aws/automation_agent_config.yml`, set `mmsGroupId`, `mmsApiKey`, and `mmsBaseUrl: http://<ops-manager-private-ip>:8081`.
+
+The example installs the agent RPM that Ops Manager itself serves from `/download/agent/automation/`, at Ops Manager's own agent version (`109.0.2.9380` for Ops Manager 9.0.2):
+
+- **Why not Cloud Manager "latest"**: Cloud Manager's `latest` agent packages (13.x) are below Ops Manager's minimum agent version. Ops Manager flags them as deprecated, disables new deployments in the UI, and tells them to switch versions through `mms.centralUrl`, which the agents cannot reach from inside the VPC.
+- **Why `gpg_check: false`**: the RPM Ops Manager serves is unsigned, so the example sets `gpg_check: false` for it. Every other source is still GPG-verified.
+
+Wait for SSH, install, and verify the service and version without printing the API key:
+
+```bash
+.venv/bin/ansible -i inventory/aws/automation_agents.yml automation_agents \
+  -m ansible.builtin.wait_for_connection -a 'timeout=420 sleep=10'
+./scripts/hosts/install-automation-agents.sh \
+  inventory/aws/automation_agents.yml \
+  inventory/aws/automation_agent_config.yml
+.venv/bin/ansible automation_agents -i inventory/aws/automation_agents.yml \
+  -b -m ansible.builtin.shell \
+  -a 'rpm -q mongodb-mms-automation-agent-manager && systemctl is-active mongodb-mms-automation-agent.service'
+```
+
+The agents then appear under the project's Agents view, and new deployments are available once they report Ops Manager's agent version.
+
+To switch an installed agent to a different RPM, change `source` and remove the staged RPM first. The download step keeps an existing `/var/tmp/mongodb-mms-automation-agent.rpm`.
+
+```bash
+.venv/bin/ansible automation_agents -i inventory/aws/automation_agents.yml \
+  -b -m ansible.builtin.file -a 'path=/var/tmp/mongodb-mms-automation-agent.rpm state=absent'
+```
+
+### Clean Up
+
+Terminate the instances with the same tooling that created them, then remove the ignored local copies:
+
+```bash
+rm -f inventory/aws/hosts.yml inventory/aws/automation_agents.yml inventory/aws/automation_agent_config.yml
+```
+
 ## Automation Agent Workflow
 
 This is a second, manual-boundary workflow. First run the existing Ops Manager installation above. Then, in the Ops Manager browser UI, create the first user, create the project, and create the Automation Agent API key. This repository never automates those actions.
@@ -197,7 +302,7 @@ cp inventory/real/automation_agents.example.yml inventory/real/automation_agents
   inventory/real/automation_agents.generated.yml
 ```
 
-Automation Agent artifacts use an absolute controller-local RPM path or HTTPS source without a checksum. The s390x example defaults to `https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm`; override it when the running Ops Manager Agent Download page provides a different endpoint. MongoDB documentation says s390x Automation Agent support returns in Ops Manager 8.0.22; do not substitute another architecture when no s390x artifact exists.
+Automation Agent artifacts use an absolute controller-local RPM path or HTTP(S) source without a checksum. The RPM is GPG-verified unless its artifact entry sets `gpg_check: false`. Every example installs the agent RPM that Ops Manager itself serves, at Ops Manager's own agent version: `http://<ops-manager>:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.<architecture>.rpm` for Ops Manager 9.0.2, where `<architecture>` is `x86_64`, `aarch64`, or `s390x`. Use an Ops Manager address the agent hosts can reach. Those RPMs are unsigned, so their entries set `gpg_check: false`. Cloud Manager's `latest` packages are below Ops Manager's minimum agent version, and Ops Manager disables new deployments while they are registered. MongoDB documentation says s390x Automation Agent support returns in Ops Manager 8.0.22; do not substitute another architecture when no s390x artifact exists.
 
 Roll out over SSH with the separate wrapper. Pass `--limit` to begin with a subset of the generated `automation_agents` group:
 
@@ -225,7 +330,7 @@ cp inventory/docker/automation_agent_config.s390x.example.yml \
   inventory/docker/automation_agent_config.s390x.yml
 ```
 
-`inventory/docker/automation_agents.s390x.example.yml` uses the same default s390x URL. Override `automation_agent_artifacts.s390x.source` with the official Ops Manager download URL or an absolute local RPM path when needed. The rollout fails before installation when the source is blank; no artifact is downloaded during static validation.
+Both Docker s390x inventories install the s390x agent RPM served by the Ops Manager container, `http://172.20.0.3:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.s390x.rpm`, with `gpg_check: false`. Override `automation_agent_artifacts.s390x.source` with an absolute local RPM path when needed. The rollout fails before installation when the source is blank; no artifact is downloaded during static validation.
 
 Docker must have s390x binfmt/QEMU emulation support before the overlay can build and run. Start only the optional target with both Compose files:
 
@@ -276,6 +381,11 @@ python3 scripts/hosts/render-automation-agent-inventory.py \
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ping.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/hosts.example.yml playbooks/ops_manager.yml
 .venv/bin/ansible-playbook --syntax-check -i inventory/real/automation_agents.generated.yml playbooks/automation_agents.yml
+.venv/bin/ansible-inventory --graph -i inventory/aws/hosts.example.yml
+.venv/bin/ansible-inventory --graph -i inventory/aws/automation_agents.example.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/aws/hosts.example.yml playbooks/ping.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/aws/hosts.example.yml playbooks/ops_manager.yml
+.venv/bin/ansible-playbook --syntax-check -i inventory/aws/automation_agents.example.yml playbooks/automation_agents.yml
 ```
 
 ## Comparison With Karl Denby's `mongo-infra-docker`

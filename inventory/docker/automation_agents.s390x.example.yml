@@ -10,8 +10,10 @@ all:
     automation_agent_artifacts:
       x86_64: {}
       aarch64: {}
+      # The Ops Manager container serves its own agent version; the RPM is unsigned.
       s390x:
-        source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm
+        source: http://172.20.0.3:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.s390x.rpm
+        gpg_check: false
   children:
     automation_agents:
       hosts:

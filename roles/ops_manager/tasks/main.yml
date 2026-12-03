@@ -64,14 +64,16 @@
     line: "BASE_PORT={{ ops_manager_http_port }}"
   notify: Restart Ops Manager
 
+# Restart before the start task: on a fresh install the restart is the first
+# start, so Ops Manager never restarts while its first migration is running.
+- name: Apply pending Ops Manager configuration changes
+  ansible.builtin.meta: flush_handlers
+
 - name: Enable and start Ops Manager
   ansible.builtin.systemd_service:
     name: "{{ ops_manager_service_name }}"
     enabled: true
     state: started
-
-- name: Apply pending Ops Manager configuration changes
-  ansible.builtin.meta: flush_handlers
 
 - name: Poll the Ops Manager HTTP endpoint
   ansible.builtin.uri:

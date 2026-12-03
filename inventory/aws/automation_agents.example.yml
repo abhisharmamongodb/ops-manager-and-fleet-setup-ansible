@@ -1,0 +1,27 @@
+---
+# Copy to automation_agents.yml (gitignored) and list one entry per agent
+# instance: its public IP and its architecture, x86_64 or aarch64 (AWS has no
+# s390x). The SSH settings come from group_vars/all.yml.
+# The RPMs are Ops Manager's own agent version, served over its private IP:
+# Cloud Manager "latest" agents (13.x) are below Ops Manager's minimum agent
+# version, and VPC hosts cannot reach the public IP. They are unsigned.
+all:
+  children:
+    automation_agents:
+      vars:
+        automation_agent_artifacts:
+          x86_64:
+            source: http://10.0.1.20:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.x86_64.rpm
+            gpg_check: false
+          aarch64:
+            source: http://10.0.1.20:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.aarch64.rpm
+            gpg_check: false
+      hosts:
+        automation-agent-1:
+          ansible_host: 203.0.113.31
+          ansible_port: 22
+          agent_architecture: x86_64
+        automation-agent-2:
+          ansible_host: 203.0.113.32
+          ansible_port: 22
+          agent_architecture: aarch64

@@ -15,10 +15,15 @@ architecture_by_host:
 # default_architecture: x86_64
 # Per-host SSH values override common_ssh values for that address.
 host_ssh:
+# Ops Manager serves its own agent version for each architecture; use an Ops
+# Manager address the agent hosts can reach. These RPMs are unsigned.
 automation_agent_artifacts:
   x86_64:
-    source: ""
+    source: http://198.51.100.20:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.x86_64.rpm
+    gpg_check: false
   aarch64:
-    source: ""
+    source: http://198.51.100.20:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.aarch64.rpm
+    gpg_check: false
   s390x:
-    source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm
+    source: http://198.51.100.20:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.s390x.rpm
+    gpg_check: false

@@ -1,0 +1,7 @@
+---
+# Copy to automation_agent_config.yml (gitignored) and fill each value after
+# creating the first user, project and API key in Ops Manager. mmsBaseUrl uses
+# the Ops Manager private IP so agent traffic stays inside the VPC.
+mmsGroupId: ""
+mmsApiKey: ""
+mmsBaseUrl: http://10.0.1.20:8081

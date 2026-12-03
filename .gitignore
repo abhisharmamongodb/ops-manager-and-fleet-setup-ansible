@@ -14,3 +14,4 @@ inventory/real/automation_agent_config.vault.yml
 inventory/real/automation_agents.generated.yml
 inventory/docker/automation_agent_config.s390x.yml
 inventory/docker/hosts.network.generated.yml
+keys/

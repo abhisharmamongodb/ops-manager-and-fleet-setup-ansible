@@ -46,7 +46,7 @@ def test_s390x_inventory_uses_paramiko_and_requires_an_operator_artifact() -> No
         "ansible_host: 127.0.0.1",
         "ansible_port: 2224",
         "agent_architecture: s390x",
-        "s390x:\n        source: https://cloud.mongodb.com/download/agent/automation/mongodb-mms-automation-agent-manager-latest.s390x.rhel9.rpm",
+        "s390x:\n        source: http://172.20.0.3:8081/download/agent/automation/mongodb-mms-automation-agent-manager-109.0.2.9380-1.s390x.rpm\n        gpg_check: false",
         "x86_64: {}",
         "aarch64: {}",
     ):

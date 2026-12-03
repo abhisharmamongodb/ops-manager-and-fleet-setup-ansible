@@ -30,8 +30,8 @@
 - name: Validate the Automation Agent RPM contract
   ansible.builtin.assert:
     that:
-      - automation_agent_artifact.source is match('^(?:/|https://)')
-    fail_msg: Provide an absolute controller path or HTTPS source.
+      - automation_agent_artifact.source is match('^(?:/|https?://)')
+    fail_msg: Provide an absolute controller path or HTTP(S) source.
 
 - name: Create the Automation Agent RPM staging directory
   ansible.builtin.file:
@@ -74,7 +74,7 @@
     group: root
     mode: '0644'
     timeout: "{{ artifact_download_timeout }}"
-  when: automation_agent_artifact.source is match('^https://')
+  when: automation_agent_artifact.source is match('^https?://')
 
 - name: Verify the staged Automation Agent RPM exists
   ansible.builtin.stat:
@@ -92,10 +92,13 @@
     key: "{{ automation_agent_gpg_key_url }}"
     state: present
 
+# The agent RPM served by Ops Manager is unsigned; an artifact entry opts out of
+# the signature check with gpg_check: false. Every other source stays verified.
 - name: Install the Automation Agent RPM
   ansible.builtin.dnf:
     name: "{{ automation_agent_staging_path }}"
     state: present
+    disable_gpg_check: "{{ not (automation_agent_artifact.gpg_check | default(true) | bool) }}"
 
 - name: Create the Automation Agent MongoDB data root
   ansible.builtin.file:
